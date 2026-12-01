@@ -124,8 +124,8 @@
     '.dns-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:12px}' +
     '@media (max-width:980px){.dns-grid{grid-template-columns:1fr}}' +
     '.dns-grid h4{font-size:12.5px;margin:0 0 6px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}' +
-    'ol.dns-list{list-style:none;margin:0;padding:0;font-size:12.5px}' +
-    'ol.dns-list li{position:relative;display:flex;gap:8px;align-items:baseline;padding:2px 4px;min-width:0}' +
+    'ol.dns-list{display:block;columns:auto;list-style:none;margin:0;padding:0;font-size:12.5px}' +
+    'ol.dns-list li{position:relative;display:flex;width:100%;box-sizing:border-box;gap:8px;align-items:baseline;padding:2px 4px;min-width:0}' +
     '.dns-bar{position:absolute;left:0;top:2px;bottom:2px;background:var(--acc-soft);border-radius:2px;z-index:0}' +
     '.dns-name{position:relative;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono)}' +
     '.dns-n{position:relative;font-family:var(--font-mono);color:var(--mut)}' +
