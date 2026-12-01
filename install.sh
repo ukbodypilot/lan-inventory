@@ -43,6 +43,17 @@ else
   echo "  ROUTER_WEB_PASS=<pick something that isn't 'user'>"
   echo "then: sudo systemctl enable --now lan-router.timer lan-router-full.timer && sudo systemctl restart lan-inventory"
 fi
+# DNS activity per device: only if adguard.env names at least one AdGuard Home.
+if grep -q '_AGH_URL=' adguard.env 2>/dev/null; then
+  chmod 600 adguard.env
+  sudo systemctl enable --now lan-dns.timer
+else
+  echo "DNS activity is off. To turn it on, create adguard.env (mode 600) next to install.sh:"
+  echo "  MAIN_AGH_URL=http://<adguard-host>:3000"
+  echo "  MAIN_AGH_USER=<AdGuard Home user>"
+  echo "  MAIN_AGH_PASS=<AdGuard Home password>"
+  echo "then: sudo systemctl enable --now lan-dns.timer"
+fi
 if [ ! -s router.env ] || grep -q '^ROUTER_WEB_PASS=user$' router.env 2>/dev/null; then
   echo "NOTE: the router page is using the default login user/user until you set ROUTER_WEB_USER/ROUTER_WEB_PASS in router.env."
 fi

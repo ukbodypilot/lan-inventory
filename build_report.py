@@ -479,6 +479,17 @@ def main():
         since, spans, series = None, {}, []
     for d in out:
         d["seen"] = spans.get(d["mac"], [])
+    dns = None
+    try:  # DNS activity (dns_activity.py) when an AdGuard Home is configured: queries/blocked per MAC, last 24 h
+        import dns_activity
+        if dns_activity.sources():
+            dns = dns_activity.last_24h()
+            st = dns_activity.status()
+    except Exception as e:  # the page works without it
+        print("dns: %s: %s" % (type(e).__name__, str(e)[:160]))
+        dns = None
+    for d in out:
+        d["dns24"] = dns.get(d["mac"], {"q": 0, "blocked": 0, "threats": 0}) if dns is not None else None
     data = {
         "generated": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "scan_dir": scans[0]["dir"] if scans else "",
@@ -486,6 +497,8 @@ def main():
         "sources": sorted({"passive"} if phosts else set()),
         "subnet": netinfo_subnet(), "self_ip": self_ip,
         "history": {"since": since, "online": series},
+        "dns": {"enabled": dns is not None, "last_pull": st.get("last_pull"),
+                "alarm": any(x.get("alarm") for x in st.get("sources", {}).values())} if dns is not None else {"enabled": False},
         "devices": out,
     }
     evidence.jsave(os.path.join(ROOT, "web", "data.json"), data)

@@ -11,6 +11,7 @@ data/
 __pycache__/
 *.pyc
 alerts.env
+adguard.env
 router.env
 web/router.json
 .mcp.json

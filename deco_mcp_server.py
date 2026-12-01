@@ -32,6 +32,7 @@ from __future__ import annotations
 import contextlib
 import datetime
 import json
+import re
 import os
 import socket
 import time
@@ -275,6 +276,34 @@ def network_summary(minutes: int = 60) -> dict:
     snaps = lan_log.read(("collect",), since=minutes * 60, limit=500)
     out["snapshots"] = {"count": len(snaps), "failed": sum(1 for e in snaps if e["ev"] == "failed"),
                         "slowest_s": max((e.get("seconds") or 0 for e in snaps), default=None)}
+    try:  # DNS activity (AdGuard Home query logs), when configured
+        import dns_activity
+        if dns_activity.sources():
+            st = dns_activity.status(now)
+            top = sorted(dns_activity.last_24h(now).items(), key=lambda kv: -kv[1]["q"])
+            out["dns"] = {"today": st["today"], "pull": st["sources"], "pending": st["pending"],
+                          "last_24h": {"devices": len(top), "queries": sum(v["q"] for _, v in top),
+                                       "blocked": sum(v["blocked"] for _, v in top),
+                                       "threat_hits": {m: v["threats"] for m, v in top if v["threats"]},
+                                       "busiest": [{"mac": m, **v} for m, v in top[:5]]}}
+    except Exception as exc:  # noqa: BLE001
+        out["dns"] = {"error": str(exc)}
+    return out
+
+
+@server.tool()
+def device_dns(mac: str, days: int = 7) -> dict:
+    """One device's DNS activity from the AdGuard Home query logs -- no router contact. Keyed by MAC (each lookup
+    is matched to the MAC that held the client address at that moment). days: 1-90. Returns 24 h totals, hourly
+    buckets for the last 24 h (each [queries, blocked]), per-day totals, top registrable domains, blocked names with
+    the list id, threat-list hits (known-malicious domains) and domains new to this device."""
+    import dns_activity
+    if not dns_activity.sources():
+        raise ToolError("no AdGuard Home configured (adguard.env)")
+    if not re.fullmatch(r"[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}", mac or ""):
+        raise ToolError("mac must look like aa:bb:cc:dd:ee:ff")
+    out = dns_activity.device(mac, max(1, min(int(days), 90)))
+    out.pop("status", None)
     return out
 
 
@@ -285,7 +314,7 @@ def get_logs(streams: list[str] | None = None, minutes: int = 60, contains: str 
     collect (each router snapshot: source, failed reads, timings), writes, busy (post-write lockouts),
     tmp (control port up/down), mesh (node online/offline/upstream/backhaul/signal/IP changes),
     clients (joined/left/roamed/band), ping (outage_start/outage_end/route_change/mtr_failed),
-    web (failed logins); all if omitted. minutes: how far back (max 43200 = 30 days, the retention).
+    web (failed logins), dns (DNS log pull failures/recoveries, threat alerts); all if omitted. minutes: how far back (max 43200 = 30 days, the retention).
     contains: case-insensitive text filter, e.g. a MAC or a node name."""
     bad = [x for x in streams or [] if x not in lan_log.STREAMS]
     if bad:

@@ -9,4 +9,7 @@ curl -fsSL --max-time 120 -o data/manuf.tmp https://www.wireshark.org/download/a
 curl -fsSL --max-time 120 -o data/dhcp_fingerprints.conf.tmp \
   https://raw.githubusercontent.com/inverse-inc/packetfence/devel/conf/dhcp_fingerprints.conf \
   && mv data/dhcp_fingerprints.conf.tmp data/dhcp_fingerprints.conf
+# Public Suffix List (MPL 2.0): groups DNS names by registrable domain (dns_activity.py; a small fallback is built in)
+curl -fsSL --max-time 120 -o data/public_suffix_list.dat.tmp https://publicsuffix.org/list/public_suffix_list.dat \
+  && mv data/public_suffix_list.dat.tmp data/public_suffix_list.dat
 echo "ok: $(wc -l < data/manuf) manuf lines, $(grep -c '^\[os' data/dhcp_fingerprints.conf) DHCP OS entries"

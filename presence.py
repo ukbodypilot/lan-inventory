@@ -94,9 +94,15 @@ def sighting(state, mac, ip, t, via, vendor=""):
     old = rec.get("ip")
     if ip and ip != old:
         if old:
-            rec["ip_history"] = ([{"ip": old, "until": t}] + rec.get("ip_history", []))[:MAX_HISTORY]
+            # since/last bound when the old address was really in use (dns_activity.py matches queries by them);
+            # `until` is when the move was noticed, which can be days after the device last used the old one
+            h = {"ip": old, "until": t, "last": rec.get("last_seen")}
+            if rec.get("ip_since"):
+                h["since"] = rec["ip_since"]
+            rec["ip_history"] = ([h] + rec.get("ip_history", []))[:MAX_HISTORY]
             what = what or "moved"
         rec["ip"] = ip
+        rec["ip_since"] = t
     rec["last_seen"] = t
     if via == "arp":
         rec["last_arp"] = t

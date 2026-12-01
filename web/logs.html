@@ -24,12 +24,23 @@
   pre.journal { margin: 0; padding: 12px; background: var(--soft); border-radius: 8px; max-height: 70vh; overflow: auto;
                 font: 12px/1.5 var(--font-mono); white-space: pre-wrap; word-break: break-word; }
   .foot { margin-top: 12px; font-size: 13px; color: var(--mut); }
+  #dnscard { margin-bottom: 14px; }
+  .dns-h { font-size: 14px; margin: 0 0 8px; }
+  .dns-src { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; font-size: 13px; margin: 4px 0; }
+  .dns-src b { font-family: var(--font-mono); }
+  .dns-src.bad { color: var(--red); }
+  .dns-src.warn { color: var(--amber-text); }
+  .dns-cnt { font-size: 12.5px; color: var(--mut); margin-top: 6px; font-family: var(--font-mono); }
 </style>
 </head>
 <body>
 <main class="wrap">
   <div class="pagehead"><h1>Logs</h1></div>
   <div id="banner" role="alert"></div>
+  <section class="card" id="dnscard" aria-labelledby="dns-h" hidden>
+    <h2 id="dns-h" class="dns-h">DNS log pull</h2>
+    <div id="dnsbody"></div>
+  </section>
   <section class="card" aria-labelledby="log-h">
     <h2 id="log-h" class="sr-only">Events</h2>
     <div class="toolbar">
@@ -46,9 +57,9 @@
     </div>
     <div class="toolbar" id="jtools" hidden>
       <label class="field">Service <select id="unit">
-        <option value="">All four</option><option value="lan-inventory">Website (lan-inventory)</option>
+        <option value="">All</option><option value="lan-inventory">Website (lan-inventory)</option>
         <option value="lan-router">5-min web snapshot (lan-router)</option><option value="lan-router-full">Hourly full read (lan-router-full)</option>
-        <option value="lan-ping">Ping (lan-ping)</option></select></label>
+        <option value="lan-ping">Ping (lan-ping)</option><option value="lan-dns">DNS log pull (lan-dns)</option></select></label>
       <label class="check"><input type="checkbox" id="noise"> Include page requests</label>
     </div>
     <div class="tablebox" id="evbox"><table class="data">
@@ -68,7 +79,7 @@
   LC.simpleTopbar('logs');
 
   var STREAMS = [['', 'All'], ['collect', 'Snapshots'], ['writes', 'Writes'], ['mesh', 'Mesh'], ['clients', 'Clients'], ['devices', 'Devices'],
-                 ['tmp', 'Control port'], ['busy', 'Lockouts'], ['ping', 'Ping'], ['web', 'Logins'], ['journal', 'Service journal']];
+                 ['tmp', 'Control port'], ['busy', 'Lockouts'], ['ping', 'Ping'], ['web', 'Logins'], ['dns', 'DNS'], ['journal', 'Service journal']];
   var LABEL = {}; STREAMS.forEach(function (s) { LABEL[s[0]] = s[1]; });
   var stream = LC.qs('stream') || '', range = 86400, timer = null;
   if (LC.qs('q')) $('q').value = LC.qs('q');
@@ -147,6 +158,12 @@
         if (e === 'mtr_recovered') return ['ok', 'mtr working again after ' + dur(r.for_s) + ' (' + r.failed_rounds + ' failed rounds)'];
         if (e === 'target') return ['', 'Tracing ' + esc(r.target) + ' every ' + r.interval + ' s'];
         break;
+      case 'dns':
+        if (e === 'pull_failed') return ['bad', 'DNS log pull from <b>' + esc(r.source) + '</b> failing' + (r.failing_for ? ' for ' + dur(r.failing_for) : '') + ': ' + esc(r.error)];
+        if (e === 'pull_recovered') return ['ok', 'DNS log pull from <b>' + esc(r.source) + '</b> working again after ' + dur(r.failed_for)];
+        if (e === 'pull_truncated') return ['bad', 'DNS log pull from <b>' + esc(r.source) + '</b> stopped after ' + r.pages + ' pages; older records in between were skipped'];
+        if (e === 'threat_alert') return ['bad', 'Threat-list alert sent for ' + r.count + ' lookup(s)'];
+        break;
       case 'web':
         return ['bad', 'Failed login to this site as <b>' + esc(r.user) + '</b> from ' + esc(r.remote)];
     }
@@ -178,8 +195,33 @@
       (oldest ? ', oldest ' + oldest : '') + '. Click a line for its full record.';
   }
 
+  function loadDns() {
+    LC.api('api/dns/status').then(function (j) {
+      if (!j.ok || !(j.configured || []).length) return;
+      var now = Date.now() / 1000, html = '';
+      Object.keys(j.sources).forEach(function (n) {
+        var s = j.sources[n], c = (j.counters || {})[n] || {};
+        var cls = s.alarm ? 'bad' : s.error ? 'warn' : '';
+        html += '<div class="dns-src ' + cls + '"><span class="led ' + (s.alarm ? 'bad' : s.error ? 'warn' : 'on') + '"></span><b>' + esc(n) + '</b>' +
+          '<span>' + (s.error ? 'failing for ' + dur(s.failing_for) + ': ' + esc(s.error) : 'last pull OK ' + dur(now - s.last_ok) + ' ago') + '</span>' +
+          '<span class="mut">newest record ' + esc(s.newest_record ? new Date(s.newest_record).toLocaleTimeString() : '–') + '</span>' +
+          '<span class="mut">pulled ' + (c.pulled || 0) + ', new ' + (c.new || 0) + ', overlap dropped ' + (c.dedup || 0) + ', errors ' + (c.errors || 0) +
+          (c.truncated ? ', <b>truncated ' + c.truncated + '×</b>' : '') + '</span></div>';
+      });
+      var a = (j.counters || {}).all || {}, t = j.today || {}, na = t.not_attributable || {};
+      html += '<div class="dns-cnt">since start: attributed ' + (a.attributed || 0) + ' · not attributable ' + (a.not_attributable || 0) +
+        ' · unresolved ' + (a.unresolved || 0) + ' · pending now ' + (j.pending || 0) +
+        '<br>today: ' + (t.queries || 0) + ' queries from ' + (t.devices || 0) + ' devices, ' + (t.blocked || 0) + ' blocked · not attributable ' +
+        (Object.keys(na).map(function (k) { return k + ' ' + na[k]; }).join(', ') || '0') + ' · unresolved ' + (t.unresolved || 0) +
+        (Object.keys(t.unresolved_ips || {}).length ? ' (' + Object.keys(t.unresolved_ips).slice(0, 5).map(function (k) { return k + '×' + t.unresolved_ips[k]; }).join(', ') + ')' : '') + '</div>';
+      $('dnsbody').innerHTML = html;
+      $('dnscard').hidden = false;
+    }, function () {});
+  }
+
   function load() {
     clearTimeout(timer);
+    loadDns();
     var isJ = stream === 'journal';
     $('evtools').hidden = isJ; $('jtools').hidden = !isJ;
     $('evbox').hidden = isJ; $('journal').hidden = !isJ;

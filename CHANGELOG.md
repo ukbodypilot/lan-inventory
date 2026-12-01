@@ -4,6 +4,26 @@ The version is the git tag. Releases before 2.0.0 were never tagged.
 
 ## Unreleased
 
+## 2.5.0 - 2026-12-01
+
+DNS activity per device, from AdGuard Home.
+
+- **DNS section on every device.** `dns_activity.py` (`lan-dns.timer`, every 3 minutes) pulls AdGuard Home
+  query logs (any number of servers, `adguard.env`) and files each lookup under the MAC that held the client
+  address at the moment of the lookup, so address reuse can't move one device's lookups onto another. The
+  device detail shows 24 h / 7 d totals, queries per hour, top registrable domains, blocked names, threat-list
+  hits and domains new to the device; the device list gets a sortable "DNS 24h" column and a soft "none seen"
+  note for online devices whose lookups never reach AdGuard.
+- **Threat alerts.** A lookup blocked by a threat/malware/phishing list sends one alert per device and name per
+  day through the existing alert channels, and marks the device as needing a look.
+- **Counted, not guessed.** Loopback, IPv6, the default gateway and `DNS_NOT_ATTRIBUTABLE` networks are counted
+  as not attributable; unmatched addresses are retried for 30 minutes, then counted as unresolved. Pull
+  counters (pulled, new, overlap dropped, errors, truncated) and per-source health are on the Logs page
+  (new `dns` stream) and at `/api/dns/status`.
+- Presence now records when each address was in use (`ip_since`; `since`/`last` in `ip_history`).
+- MCP: `device_dns(mac, days)`, and DNS totals in `network_summary`.
+- `fetch_data.sh` also downloads the Public Suffix List. Offline cache bumped to v5.
+
 ## 2.4.0 - 2026-11-26
 
 One look with the sibling apps, and an Apps menu.

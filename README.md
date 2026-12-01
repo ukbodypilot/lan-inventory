@@ -169,6 +169,49 @@ that cares about SSD wear point `PING_DB` at a tmpfs and copy it to disk with `s
 returns per-hop loss/last/avg/min/max, reverse-DNS names, the last 120 rounds per hop, and the collector's
 counters (`rounds_ok`, `rounds_failed`, `last_error`). Needs `mtr` (Arch: `mtr`, Debian: `mtr-tiny`).
 
+## DNS activity per device
+
+If you run AdGuard Home, `dns_activity.py` (`lan-dns.timer`, every 3 minutes) pulls its query log and files
+every lookup under the device that made it. Each device on the Devices page gets a **DNS** section (24 h and
+7-day totals, queries per hour, top domains, blocked names, threat-list hits, domains it never used before),
+and the device list gets a **DNS 24h** column (queries, blocked in brackets).
+
+- **Matched by MAC at the moment of the lookup.** AdGuard only sees the client's IP address. Presence records,
+  per MAC, when each address was in use (`ip_since`, and `since`/`last` in `ip_history`), and a lookup goes to
+  the MAC that held the address at that time, never to whoever has it now. A device that changed address
+  mid-day stays one record. An address nobody held yet is retried for 30 minutes, then counted as unresolved.
+- **Not attributable** (counted per reason, never per device): loopback (the DNS server's own lookups), IPv6,
+  the default gateway (a router forwarding for others) and any network in `DNS_NOT_ATTRIBUTABLE`.
+- **No gaps, no duplicates.** Each run pages back from the newest record to the last one seen (with a 3-minute
+  overlap for records written late) and drops repeats by (time, client, name, type). If AdGuard is down the
+  cursor stays put and the next run catches up, as long as AdGuard still keeps the records.
+- **Threat lists.** A blocked lookup on a list whose name says threat/malware/phishing (or a list id in
+  `DNS_THREAT_LISTS=<source>:<id>`) is a threat hit: one alert per device and name per day through the
+  new-device alert channels.
+- **Storage.** Per MAC per local day in `state/dns/days/YYYY-MM-DD.json` (90 days), the raw lookups as
+  `state/dns/raw/YYYY-MM-DD.jsonl.gz` (14 days). If `state/ram/` exists (a tmpfs) the working copy lives in
+  `state/ram/dns/` and is copied to disk hourly; after a reboot the pull resumes from the disk copy's cursor.
+- **Health:** the Logs page shows a DNS card (last pull per source, records pulled/new/overlap dropped,
+  attributed / not attributable / unresolved, errors) and a `dns` stream (pull failures, recoveries, threat
+  alerts). `python3 dns_activity.py status` prints the same. `GET /api/dns/status`, `GET /api/dns?mac=&days=`.
+  The MCP server has `device_dns(mac, days)` and DNS totals in `network_summary`.
+
+`adguard.env` (git-ignored, mode 600), one source per `<NAME>_AGH_URL` (the name becomes its tag):
+
+```
+MAIN_AGH_URL=http://10.0.0.53:3000
+MAIN_AGH_USER=admin
+MAIN_AGH_PASS=...
+SPARE_AGH_URL=http://127.0.0.1:3053
+SPARE_AGH_USER=...
+SPARE_AGH_PASS=...
+DNS_NOT_ATTRIBUTABLE=10.9.0.0/24
+```
+
+Devices that send DNS to the router, or to a DNS server of their own, are never seen; an online device with no
+lookups gets a soft "none seen" note. `fetch_data.sh` downloads the Public Suffix List to group names by
+registrable domain (a small built-in fallback is used without it).
+
 ## Logs
 
 `logs.html` (top bar → Logs) shows what happened, newest first, with a full record behind each line.
@@ -185,8 +228,9 @@ older than 30 days. Run `python3 lan_log.py [stream ...]` to print the last day 
 | `clients` | router_changes.py | client came online, went offline, moved node (roamed), changed band or IP |
 | `ping` | ping_collect.py | outages to the target (3+ rounds without a reply), route changes, mtr failures |
 | `web` | router_web.py | failed logins to this site |
+| `dns` | dns_activity.py | DNS log pull failing / working again (per AdGuard source), pull truncated, threat alerts sent |
 
-The page also has a **Service journal** view (the four systemd units, page requests hidden by default).
+The page also has a **Service journal** view (the systemd units, page requests hidden by default).
 New history metrics feed the Overview's "Last 24 hours" card: `tmp_port_up`, `node_online`, `node_wired`,
 `node_sig_5g` / `node_sig_24g`, `node_clients`, `collect_seconds` (see router_history.py).
 

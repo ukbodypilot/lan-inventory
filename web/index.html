@@ -208,7 +208,7 @@
     <table id="tbl">
       <thead><tr>
         <th data-k="name">Device</th><th data-k="ip">Address</th><th data-k="type" class="hide-sm">Type</th>
-        <th data-k="link" class="hide-sm">Link</th><th class="hide-sm" style="cursor:default">Last 24 h</th><th data-k="last_seen" class="hide-sm">Seen</th>
+        <th data-k="link" class="hide-sm">Link</th><th class="hide-sm" style="cursor:default">Last 24 h</th><th data-k="dns" class="hide-sm" title="DNS queries in the last 24 hours (blocked)">DNS 24h</th><th data-k="last_seen" class="hide-sm">Seen</th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table>
@@ -249,6 +249,7 @@
 </main>
 
 <script src="bandwidth.js"></script>
+<script src="dns.js"></script>
 <script>
 (function () {
   'use strict';
@@ -321,6 +322,7 @@
     if (d.name_flags && d.name_flags.length) a.push('name mismatch');
     if (!d.identified) a.push('not identified');
     if (d.online_now && !d.in_scan) a.push('never scanned');
+    if (d.dns24 && d.dns24.threats) a.push('DNS threat hit');
     return a;
   }
   var CONF_LEVEL = { curated: 4, high: 3, medium: 2, researched: 2, low: 1 };
@@ -358,6 +360,7 @@
       if (k === 'ip') { x = ipKey(a.ip) * 2 + (a.ip_stale ? 1 : 0); y = ipKey(b.ip) * 2 + (b.ip_stale ? 1 : 0); }
       else if (k === 'name') { x = displayName(a).toLowerCase(); y = displayName(b).toLowerCase(); }
       else if (k === 'last_seen') { x = -(ts(a.last_seen) || 0); y = -(ts(b.last_seen) || 0); }
+      else if (k === 'dns') { x = -((a.dns24 || {}).q || 0); y = -((b.dns24 || {}).q || 0); }
       else { x = String(a[k] || '~').toLowerCase(); y = String(b[k] || '~').toLowerCase(); }
       return (x < y ? -1 : x > y ? 1 : 0) * (state.desc ? -1 : 1);
     });
@@ -687,7 +690,17 @@
           row('mDNS', esc(d.mdns.join('\n'))) + row('UPnP', esc([u.friendlyName, [u.manufacturer, u.modelName, u.modelNumber].filter(Boolean).join(' '), u.server].filter(Boolean).join('\n'))) + row('Web', esc((d.web || []).join('\n'))) + '</dl>' : '') +
       '</div>' +
       (window.BW && d.mac ? '<div class="card dcard" style="grid-column:1/-1" data-bw="' + esc(d.mac) + '"></div>' : '') +
+      (window.DNS && d.mac && dnsOn() ? '<div class="card dcard" style="grid-column:1/-1" data-dns="' + esc(d.mac) + '"></div>' : '') +
       '</div>';
+  }
+  function dnsOn() { return !!(state.data.dns && state.data.dns.enabled); }
+  function dnsCell(d) {
+    var x = d.dns24;
+    if (!dnsOn() || !x) return '';
+    if (!x.q) return d.online_now ? '<span class="muted" title="Online, but no DNS lookups reached AdGuard Home in 24 h: it may use a DNS server of its own (hardcoded) or ask the router directly. A soft note, not a fault.">none seen</span>' : '<span class="muted">–</span>';
+    var n = function (v) { return v >= 10000 ? (v / 1000).toFixed(0) + 'k' : v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(v); };
+    return n(x.q) + (x.blocked ? ' <span class="muted">(' + n(x.blocked) + ')</span>' : '') +
+      (x.threats ? ' <span class="tag crit" title="looked up a domain on a threat list in the last 24 h">threat</span>' : '');
   }
   function renderRows() {
     var tb = $('rows'), rows = visible(), now = nowSec(), html = '';
@@ -700,13 +713,15 @@
         '<td class="hide-sm">' + confMeter(d) + esc(d.type || '—') + (d.os_family ? '<div class="muted" style="font-size:12.5px">' + esc(d.os_family) + '</div>' : '') + '</td>' +
         '<td class="hide-sm" style="white-space:nowrap">' + signal(d) + '</td>' +
         '<td class="hide-sm">' + strip(d, 24, 120, 14) + '</td>' +
+        '<td class="hide-sm mono" style="white-space:nowrap">' + dnsCell(d) + '</td>' +
         '<td class="hide-sm muted" style="white-space:nowrap" title="' + esc(fmt(d.last_seen)) + '">' + (d.online_now ? 'now' : ago(seen == null ? null : now - seen)) + '</td></tr>';
-      if (state.open[d.mac]) html += '<tr class="detail"><td colspan="6">' + detail(d) + '</td></tr>';
+      if (state.open[d.mac]) html += '<tr class="detail"><td colspan="7">' + detail(d) + '</td></tr>';
     });
-    tb.innerHTML = html || '<tr><td colspan="6" class="empty">No devices match. <button type="button" class="linkbtn" id="clear-all">Clear the search and filters</button></td></tr>';
+    tb.innerHTML = html || '<tr><td colspan="7" class="empty">No devices match. <button type="button" class="linkbtn" id="clear-all">Clear the search and filters</button></td></tr>';
     var total = state.data.devices.length;
     $('count').textContent = rows.length === total ? total + ' devices' : 'Showing ' + rows.length + ' of ' + total;
     if (window.BW) BW.fill(tb);
+    if (window.DNS) DNS.fill(tb);
     syncURL();
     document.querySelectorAll('th[data-k]').forEach(function (th) {
       if (th.dataset.k === state.sort) th.setAttribute('aria-sort', state.desc ? 'descending' : 'ascending'); else th.removeAttribute('aria-sort');

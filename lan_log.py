@@ -28,7 +28,7 @@ import time
 ROOT = os.path.dirname(os.path.abspath(__file__))
 LOG_DIR = os.environ.get("LAN_LOG_DIR") or os.path.join(ROOT, "logs")
 KEEP_DAYS = 30
-STREAMS = ("collect", "writes", "busy", "tmp", "mesh", "clients", "devices", "ping", "web")
+STREAMS = ("collect", "writes", "busy", "tmp", "mesh", "clients", "devices", "ping", "web", "dns")
 _FILE = re.compile(r"^([a-z]+)-(\d{4}-\d{2}-\d{2})\.jsonl$")
 _SECRET = re.compile(r"pass|psk|secret|private|token|key$", re.I)
 _last_prune = 0.0

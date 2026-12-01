@@ -16,6 +16,7 @@ Every request is logged (method, path, remote IP, authenticated user, status)
 import base64
 import http.server
 import json
+import re
 import os
 import socketserver
 import subprocess
@@ -122,6 +123,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_history()
         if self.path.startswith("/api/usage"):
             return self._api_usage()
+        if self.path.startswith("/api/dns"):
+            return self._api_dns()
         if self.path.startswith("/api/ping"):
             return self._api_ping()
         if self.path.startswith("/api/busy"):
@@ -192,6 +195,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001
             self._send_json(500, {"ok": False, "error": str(exc)})
 
+    # -- DNS activity (dns_activity.py, from AdGuard Home query logs) ----------
+    def _api_dns(self):
+        """/api/dns/status, or /api/dns?mac=<mac>&days=7 (one device's DNS section)."""
+        import dns_activity
+        u = urllib.parse.urlparse(self.path)
+        q = urllib.parse.parse_qs(u.query)
+        try:
+            if u.path.rstrip("/") == "/api/dns/status":
+                return self._send_json(200, dict(ok=True, **dns_activity.status()))
+            mac = q["mac"][0].lower()
+            if not re.fullmatch(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}", mac):
+                raise ValueError("bad mac")
+            days = max(1, min(int(q.get("days", ["7"])[0]), dns_activity.KEEP_DAYS))
+        except (KeyError, ValueError) as exc:
+            return self._send_json(400, {"ok": False, "error": f"bad query: {exc}"})
+        try:
+            self._send_json(200, dict(ok=True, **dns_activity.device(mac, days)))
+        except Exception as exc:  # noqa: BLE001
+            self._send_json(500, {"ok": False, "error": str(exc)})
+
     # -- ping (state/ping_history.sqlite, written by ping_collect.py) ----------
     def _api_ping(self):
         q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -218,7 +241,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self._send_json(200, {"ok": True, "events": lan_log.read(streams, since, limit, q.get("q", [None])[0]),
                               "streams": list(lan_log.STREAMS), "stats": lan_log.stats()})
 
-    JOURNAL_UNITS = ("lan-inventory", "lan-router", "lan-router-full", "lan-ping")
+    JOURNAL_UNITS = ("lan-inventory", "lan-router", "lan-router-full", "lan-ping", "lan-dns")
 
     def _api_journal(self):
         q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)

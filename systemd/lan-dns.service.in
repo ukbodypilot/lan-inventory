@@ -1,0 +1,9 @@
+[Unit]
+Description=Pull AdGuard Home DNS query logs and file them per device (dns_activity.py)
+After=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=5min
+User=@USER@
+ExecStart=@DIR@/venv/bin/python3 @DIR@/dns_activity.py
