@@ -633,6 +633,50 @@
   $('newdev').addEventListener('change', renderNew);
   $('newq').addEventListener('input', renderNew);
 
+  // ------------------------------------------------------------------ blocking on/off (AdGuard protection, all servers)
+  var blk = { state: null, at: 0 };
+  function mmss(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60); }
+  function paintBlk() {
+    var st = blk.state; if (!st) return;
+    var names = Object.keys(st), el = $('blkstate'), card = $('blockcard');
+    var on = names.filter(function (n) { return st[n].enabled === true; });
+    var off = names.filter(function (n) { return st[n].enabled === false; });
+    var gone = (Date.now() - blk.at) / 1000;
+    el.innerHTML = names.map(function (n) {
+      var x = st[n];
+      if (x.enabled == null) return '<span><span class="dot warn"></span> <b>' + esc(n) + '</b> unreachable</span>';
+      var left = x.resumes_in != null ? x.resumes_in - gone : null;
+      return '<span><span class="dot ' + (x.enabled ? 'ok' : 'bad') + '"></span> <b>' + esc(n) + '</b> ' +
+        (x.enabled ? 'on' : 'OFF' + (left != null ? ', back on in ' + mmss(left) : ' until turned on')) + '</span>';
+    }).join('');
+    card.classList.toggle('off', off.length > 0 && !on.length);
+    card.classList.toggle('mixed', off.length > 0 && on.length > 0);
+    Array.prototype.forEach.call($('blkbtns').querySelectorAll('button'), function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.on ? !off.length && on.length > 0 : false));
+    });
+    // a timed pause just ran out: re-read instead of showing 0:00
+    if (names.some(function (n) { return st[n].resumes_in != null && st[n].resumes_in - gone < -2; })) loadBlk();
+  }
+  function loadBlk() {
+    return LC.api('api/dns/protection').then(function (j) { blk.state = j.state; blk.at = Date.now(); paintBlk(); },
+      function (e) { $('blkstate').textContent = 'Could not read: ' + e.message; });
+  }
+  $('blkbtns').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var on = !!b.dataset.on, min = Number(b.dataset.min || 0);
+    var btns = this.querySelectorAll('button');
+    Array.prototype.forEach.call(btns, function (x) { x.disabled = true; });
+    $('blkstate').textContent = on ? 'Turning blocking on…' : 'Turning blocking off…';
+    LC.api('api/dns/protection', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: on, minutes: on || !min ? null : min }) })
+      .then(function (j) { blk.state = j.state; blk.at = Date.now(); paintBlk(); LC.banner(''); },
+        function (e) { LC.banner('Blocking change failed: ' + e.message); loadBlk(); })
+      .then(function () { Array.prototype.forEach.call(btns, function (x) { x.disabled = false; }); });
+  });
+  loadBlk();
+  setInterval(function () { if (!document.hidden) loadBlk(); }, 20000);
+  setInterval(paintBlk, 1000);
+
   // ------------------------------------------------------------------ start
   var src = ['erx', 'gw'];
   LC.api('api/dns/status').then(function (j) { src = j.configured || src; })

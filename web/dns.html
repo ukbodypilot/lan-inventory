@@ -88,6 +88,16 @@
   .scale i { width: 16px; height: 10px; border-radius: 2px; display: inline-block; }
 
   .tablebox .meter > div { background: var(--q-ok); }
+  .blockcard { margin-bottom: 14px; padding: 12px 20px; }
+  .blk-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  .blk-row h2 { margin: 0; }
+  .blk-row .end { margin-left: auto; }
+  .blk-state { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }
+  .blk-state b { font-family: var(--font-mono); }
+  .blockcard.off { border-color: var(--red); background: var(--red-soft); }
+  .blockcard.off .blk-state { color: var(--red); font-weight: 600; }
+  .blockcard.mixed { border-color: var(--amber); background: var(--amber-soft); }
+  .blockcard .note { margin-top: 6px; }
   .facets { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; margin-bottom: 8px; color: var(--mut); }
   .facets b { font-family: var(--font-mono); color: var(--fg); }
   td.when { white-space: nowrap; font-family: var(--font-mono); font-size: 12.5px; }
@@ -102,6 +112,21 @@
     </nav>
   </div>
   <div id="banner" role="alert"></div>
+
+  <section class="card blockcard" id="blockcard" aria-labelledby="blk-h">
+    <div class="blk-row">
+      <h2 id="blk-h">Blocking</h2>
+      <span id="blkstate" class="blk-state" aria-live="polite">Checking…</span>
+      <div class="seg end" role="group" aria-label="Blocking on or off" id="blkbtns">
+        <button type="button" data-on="1">On</button>
+        <button type="button" data-min="1">Off 1 min</button>
+        <button type="button" data-min="10">Off 10 min</button>
+        <button type="button" data-min="60">Off 1 h</button>
+        <button type="button" data-min="0">Off until turned on</button>
+      </div>
+    </div>
+    <p class="note" id="blknote">Turns filtering off on every AdGuard Home server at once (a device may use either), to test whether blocking is what breaks something. A timed pause is run by AdGuard itself and comes back on its own.</p>
+  </section>
 
   <!-- shared range for the aggregate views -->
   <div class="toolbar" id="aggtools">

@@ -2,6 +2,16 @@
 
 The version is the git tag. Releases before 2.0.0 were never tagged.
 
+## 2.7.0 - 2026-12-01
+
+- **Blocking on/off.** A Blocking control at the top of the DNS page turns filtering off on every AdGuard Home
+  server at once (a device may use any of them) for 1 minute, 10 minutes, 1 hour or until turned back on, and
+  shows each server's state with a countdown. Timed pauses use AdGuard's own timer, so blocking comes back even
+  if this machine is down. Every change goes to the Logs page (`dns` stream) with who made it.
+  `GET /api/dns/protection`, `POST /api/dns/protection {"enabled": false, "minutes": 10}`.
+- The Devices page menu has the DNS link (missed in 2.6.0). Pages and scripts are served with
+  `Cache-Control: no-cache`, so a release shows up without a forced reload (this also matters inside another app's frame).
+
 ## 2.6.0 - 2026-12-01
 
 DNS explorer: every lookup, by device, domain and time.

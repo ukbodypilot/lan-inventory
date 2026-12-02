@@ -154,6 +154,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_write()
         if self.path == "/api/refresh":
             return self._api_refresh()
+        if self.path == "/api/dns/protection":
+            return self._api_dns_protection()
         self.send_error(404)
 
     # -- JSON helpers --------------------------------------------------------
@@ -212,6 +214,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         try:
             if path == "/api/dns/status":
                 return self._send_json(200, dict(ok=True, **dns_activity.status()))
+            if path == "/api/dns/protection":
+                return self._send_json(200, {"ok": True, "state": dns_activity.protection()})
             if path in ("/api/dns/overview", "/api/dns/domains", "/api/dns/domain", "/api/dns/lookups"):
                 return self._api_dns_explore(path.rsplit("/", 1)[1], q)
             mac = q["mac"][0].lower()
@@ -222,6 +226,32 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._send_json(400, {"ok": False, "error": f"bad query: {exc}"})
         try:
             self._send_json(200, dict(ok=True, **dns_activity.device(mac, days)))
+        except Exception as exc:  # noqa: BLE001
+            self._send_json(500, {"ok": False, "error": str(exc)})
+
+    def _api_dns_protection(self):
+        """POST {"enabled": bool, "minutes": n|null, "only": [source]|null}: blocking on/off on the AdGuard servers."""
+        import dns_activity
+        try:
+            body = self._read_json_body()
+            enabled = body["enabled"]
+            if not isinstance(enabled, bool):
+                raise ValueError("enabled must be true/false")
+            minutes = body.get("minutes")
+            if minutes is not None and not (isinstance(minutes, (int, float)) and 0 < minutes <= 7 * 24 * 60):
+                raise ValueError("minutes out of range")
+            only = body.get("only")
+            if only is not None and not (isinstance(only, list) and all(isinstance(x, str) for x in only)):
+                raise ValueError("only must be a list of source names")
+        except Exception as exc:  # noqa: BLE001
+            return self._send_json(400, {"ok": False, "error": f"bad request: {exc}"})
+        try:
+            r = dns_activity.set_protection(enabled, minutes, only, user=self._auth_user, remote=self.client_address[0])
+            bad = {k: v for k, v in r["results"].items() if v != "ok"}
+            out = dict(ok=not bad, **r)
+            if bad:
+                out["error"] = "; ".join("%s: %s" % kv for kv in bad.items())
+            self._send_json(200, out)
         except Exception as exc:  # noqa: BLE001
             self._send_json(500, {"ok": False, "error": str(exc)})
 

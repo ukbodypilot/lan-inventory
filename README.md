@@ -196,6 +196,9 @@ and the device list gets a **DNS 24h** column (queries, blocked in brackets).
   of totals; individual lookups for the last 14). Clicking a device, domain, bar or heatmap cell opens the
   matching lookups. Served by `dns_explore.py`: `GET /api/dns/overview?days=&end=`, `/api/dns/domains?days=&mac=`,
   `/api/dns/domain?name=&days=`, `/api/dns/lookups?since=&until=&mac=&q=&status=&src=&reg=&na=1&limit=`.
+- **Blocking on/off** (top of the DNS page): filtering off on every AdGuard server at once for 1 min, 10 min,
+  1 h or until turned on, to test whether blocking breaks something. Timed pauses run on AdGuard's own timer.
+  Logged with who did it. `GET`/`POST /api/dns/protection`.
 - **Health:** the Logs page shows a DNS card (last pull per source, records pulled/new/overlap dropped,
   attributed / not attributable / unresolved, errors) and a `dns` stream (pull failures, recoveries, threat
   alerts). A source failing for 30 minutes sends one email, and one more when it recovers. `python3 dns_activity.py status` prints the same. `GET /api/dns/status`, `GET /api/dns?mac=&days=`.

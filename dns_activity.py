@@ -316,6 +316,49 @@ def _get(src, path, params=None):
         return json.load(r)
 
 
+def _post(src, path, body):
+    req = urllib.request.Request(src["url"] + path, data=json.dumps(body).encode(), method="POST",
+                                 headers={"Content-Type": "application/json"})
+    if src.get("user"):
+        tok = base64.b64encode(("%s:%s" % (src["user"], src["pass"])).encode()).decode()
+        req.add_header("Authorization", "Basic " + tok)
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        return r.status
+
+
+# ---------------------------------------------------------------------------------------------- blocking on/off
+def protection(get=_get):
+    """{source: {enabled, resumes_in (s, while a timed pause runs), error}} for every configured AdGuard Home."""
+    out = {}
+    for name, src in sorted(sources().items()):
+        try:
+            st = get(src, "/control/status", None)
+            left = st.get("protection_disabled_duration") or 0
+            out[name] = {"enabled": bool(st.get("protection_enabled")), "resumes_in": round(left / 1000) if left else None}
+        except Exception as exc:  # noqa: BLE001
+            out[name] = {"enabled": None, "error": str(exc)[:200]}
+    return out
+
+
+def set_protection(enabled, minutes=None, only=None, user=None, remote=None, post=_post, get=_get):
+    """Turn filtering on, or off (for `minutes`, or until turned on when None), on every source (or `only` those).
+    AdGuard's own timed pause turns it back on by itself, even if this machine is down."""
+    results = {}
+    for name, src in sorted(sources().items()):
+        if only and name not in only:
+            continue
+        body = {"enabled": bool(enabled)}
+        if not enabled and minutes:
+            body["duration"] = int(minutes * 60 * 1000)
+        try:
+            post(src, "/control/protection", body)
+            results[name] = "ok"
+        except Exception as exc:  # noqa: BLE001
+            results[name] = "error: %s" % str(exc)[:200]
+    log("protection", enabled=bool(enabled), minutes=None if enabled else minutes, results=results, user=user, remote=remote)
+    return {"results": results, "state": protection(get)}
+
+
 def compact(r, src):
     q = r.get("question") or {}
     return {"t": to_ns(r["time"]), "s": src, "c": r.get("client") or "",

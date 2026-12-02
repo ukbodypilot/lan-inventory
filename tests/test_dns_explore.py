@@ -119,5 +119,57 @@ class ExploreTest(unittest.TestCase):
             dx.parse_day("2030-13-01")
 
 
+class ProtectionTest(unittest.TestCase):
+    """Blocking on/off: the request each AdGuard server gets, partial failure, timed pause countdown."""
+
+    def setUp(self):
+        self.p = mock.patch.object(da, "sources", return_value={"one": {"url": "http://10.20.30.53:3000"},
+                                                                "two": {"url": "http://10.20.30.54:3000"}})
+        self.p.start()
+        self.lg = mock.patch.object(da, "log")
+        self.log = self.lg.start()
+        self.state = {"one": {"protection_enabled": True}, "two": {"protection_enabled": True}}
+
+    def tearDown(self):
+        self.p.stop()
+        self.lg.stop()
+
+    def get(self, src, path, params):
+        name = "one" if src["url"].endswith("53:3000") else "two"
+        if self.state[name] is None:
+            raise OSError("timed out")
+        return self.state[name]
+
+    def test_timed_pause_on_every_server(self):
+        sent = []
+
+        def post(src, path, body):
+            sent.append((src["url"], path, body))
+            name = "one" if src["url"].endswith("53:3000") else "two"
+            self.state[name] = {"protection_enabled": body["enabled"], "protection_disabled_duration": body.get("duration", 0)}
+            return 200
+        r = da.set_protection(False, 10, user="tester", post=post, get=self.get)
+        self.assertEqual([b for _, _, b in sent], [{"enabled": False, "duration": 600000}] * 2)
+        self.assertEqual({p for _, p, _ in sent}, {"/control/protection"})
+        self.assertEqual(r["state"]["one"], {"enabled": False, "resumes_in": 600})
+        self.assertEqual(self.log.call_args.kwargs["user"], "tester")
+        da.set_protection(False, None, post=post, get=self.get)            # until turned back on: no duration
+        self.assertEqual(sent[-1][2], {"enabled": False})
+        r = da.set_protection(True, 10, post=post, get=self.get)           # turning on ignores minutes
+        self.assertEqual(sent[-1][2], {"enabled": True})
+        self.assertEqual(r["state"]["two"], {"enabled": True, "resumes_in": None})
+
+    def test_one_server_down(self):
+        def post(src, path, body):
+            if src["url"].endswith("54:3000"):
+                raise OSError("timed out")
+            return 200
+        self.state["two"] = None
+        r = da.set_protection(False, 1, post=post, get=self.get)
+        self.assertEqual(r["results"]["one"], "ok")
+        self.assertTrue(r["results"]["two"].startswith("error"))
+        self.assertIsNone(r["state"]["two"]["enabled"])
+
+
 if __name__ == "__main__":
     unittest.main()
