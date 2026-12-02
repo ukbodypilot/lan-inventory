@@ -167,7 +167,9 @@ def _load_psl():
     if _psl is None:
         rules, exc, wild = set(), set(), set()
         try:
-            for line in open(PSL, encoding="utf-8"):
+            with open(PSL, encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            for line in lines:
                 line = line.strip()
                 if "BEGIN PRIVATE DOMAINS" in line:
                     break  # ICANN suffixes only: s3.amazonaws.com or github.io names group under their company

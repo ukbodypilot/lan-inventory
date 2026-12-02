@@ -191,6 +191,11 @@ and the device list gets a **DNS 24h** column (queries, blocked in brackets).
 - **Storage.** Per MAC per local day in `state/dns/days/YYYY-MM-DD.json` (90 days), the raw lookups as
   `state/dns/raw/YYYY-MM-DD.jsonl.gz` (14 days). If `state/ram/` exists (a tmpfs) the working copy lives in
   `state/ram/dns/` and is copied to disk hourly; after a reboot the pull resumes from the disk copy's cursor.
+- **DNS page** (`dns.html`, top bar): Devices, Domains, Timeline (heatmap), Lookups (every lookup, filtered,
+  grouped and downloadable as CSV), Blocked & threats and New domains, over a day range you pick (up to 90 days
+  of totals; individual lookups for the last 14). Clicking a device, domain, bar or heatmap cell opens the
+  matching lookups. Served by `dns_explore.py`: `GET /api/dns/overview?days=&end=`, `/api/dns/domains?days=&mac=`,
+  `/api/dns/domain?name=&days=`, `/api/dns/lookups?since=&until=&mac=&q=&status=&src=&reg=&na=1&limit=`.
 - **Health:** the Logs page shows a DNS card (last pull per source, records pulled/new/overlap dropped,
   attributed / not attributable / unresolved, errors) and a `dns` stream (pull failures, recoveries, threat
   alerts). A source failing for 30 minutes sends one email, and one more when it recovers. `python3 dns_activity.py status` prints the same. `GET /api/dns/status`, `GET /api/dns?mac=&days=`.

@@ -41,7 +41,7 @@
       var hr = (hourNow - 23 + i + 24) % 24;
       return '<g><title>' + (hr < 10 ? '0' : '') + hr + ':00  ' + x[0] + ' queries' + (x[1] ? ', ' + x[1] + ' blocked' : '') + '</title>' +
         '<rect x="' + X + '" y="0" width="' + bw + '" height="' + H + '" fill="transparent"/>' +
-        (x[0] ? '<rect x="' + X + '" y="' + (H - tot).toFixed(1) + '" width="' + bw + '" height="' + tot.toFixed(1) + '" rx="1.5" fill="var(--acc)"/>' : '') +
+        (x[0] ? '<rect x="' + X + '" y="' + (H - tot).toFixed(1) + '" width="' + bw + '" height="' + tot.toFixed(1) + '" rx="1.5" fill="var(--c-5g)"/>' : '') +
         (x[1] ? '<rect x="' + X + '" y="' + (H - blk).toFixed(1) + '" width="' + bw + '" height="' + blk.toFixed(1) + '" rx="1.5" fill="var(--amber)"/>' : '') + '</g>';
     }).join('');
     var labels = [0, 6, 12, 18, 23].map(function (i) {
@@ -58,7 +58,7 @@
 
   DNS.html = function (j) {
     var h = j.h24, t = j.total, st = j.status || {};
-    var head = '<div class="bw-head"><h3>DNS, last 24 hours</h3><span class="bw-legend"><i style="background:var(--acc)"></i>queries ' +
+    var head = '<div class="bw-head"><h3>DNS, last 24 hours</h3><span class="bw-legend"><i style="background:var(--c-5g)"></i>queries ' +
       '<i style="background:var(--amber)"></i>blocked · ' + num(t.q) + ' queries, ' + num(t.blocked) + ' blocked in ' + DAYS + ' days · ' +
       j.unique_domains + ' domains</span></div>';
     var kpi = '<div class="dns-kpi"><span><b>' + num(h.q) + '</b> queries</span><span><b>' + num(h.blocked) + '</b> blocked</span>' +
@@ -86,7 +86,7 @@
     var days = j.days.map(function (d) {
       var hi = Math.max.apply(null, j.days.map(function (x) { return x.q; }).concat([1]));
       return '<tr><td>' + esc(new Date(d.date + 'T12:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })) + '</td>' +
-        '<td class="bw-bar"><i style="width:' + ((d.q - d.blocked) / hi * 100).toFixed(1) + '%;background:var(--acc)"></i><i style="width:' +
+        '<td class="bw-bar"><i style="width:' + ((d.q - d.blocked) / hi * 100).toFixed(1) + '%;background:var(--c-5g)"></i><i style="width:' +
         (d.blocked / hi * 100).toFixed(1) + '%;background:var(--amber)"></i></td><td class="bw-num">' + num(d.q) + '</td><td class="bw-sub">' +
         (d.blocked ? num(d.blocked) + ' blocked' : '') + '</td></tr>';
     }).join('');
@@ -100,7 +100,8 @@
       '</div>' +
       '<h3 class="bw-h3">Per day</h3><div class="bw-wrap"><table class="bw-days"><tbody>' + days + '</tbody></table></div>' +
       '<p class="bw-note">From AdGuard Home query logs, matched to this device by the address it held at the moment of each lookup. ' +
-      'Domains are grouped by registrable name. Lookups sent straight to the router, or to a DNS server of the device\'s own, are not seen.</p>';
+      'Domains are grouped by registrable name. Lookups sent straight to the router, or to a DNS server of the device\'s own, are not seen. ' +
+      '<a href="dns.html?tab=lookups&mac=' + encodeURIComponent(j.mac) + '">Every lookup</a> · <a href="dns.html?tab=domains&mac=' + encodeURIComponent(j.mac) + '">All its domains</a> in the DNS explorer.</p>';
   };
 
   DNS.fill = function (root) {
@@ -126,7 +127,7 @@
     '.dns-grid h4{font-size:12.5px;margin:0 0 6px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}' +
     'ol.dns-list{display:block;columns:auto;list-style:none;margin:0;padding:0;font-size:12.5px}' +
     'ol.dns-list li{position:relative;display:flex;width:100%;box-sizing:border-box;gap:8px;align-items:baseline;padding:2px 4px;min-width:0}' +
-    '.dns-bar{position:absolute;left:0;top:2px;bottom:2px;background:var(--acc-soft);border-radius:2px;z-index:0}' +
+    '.dns-bar{position:absolute;left:0;top:2px;bottom:2px;background:color-mix(in srgb,var(--c-5g) 22%,var(--card));border-radius:2px;z-index:0}' +
     '.dns-name{position:relative;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono)}' +
     '.dns-n{position:relative;font-family:var(--font-mono);color:var(--mut)}' +
     '.dns-when{position:relative;color:var(--mut);font-size:11.5px;white-space:nowrap}' +

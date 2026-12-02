@@ -1,8 +1,8 @@
 // Offline cache for the LAN inventory page. Only registers on HTTPS or localhost.
-var CACHE = 'lan-inventory-sw-v5';
+var CACHE = 'lan-inventory-sw-v6';
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(['./', 'index.html', 'rig.css', 'panel.css', 'nav.css', 'rig-apps.js', 'bandwidth.js', 'dns.js', 'fonts/BarlowSemiCondensed-400.woff2', 'fonts/BarlowSemiCondensed-600.woff2', 'fonts/JetBrainsMono.woff2']); }));
+  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(['./', 'index.html', 'rig.css', 'panel.css', 'nav.css', 'rig-apps.js', 'bandwidth.js', 'dns.js', 'dns.html', 'dns-explorer.js', 'console.js', 'console.css', 'fonts/BarlowSemiCondensed-400.woff2', 'fonts/BarlowSemiCondensed-600.woff2', 'fonts/JetBrainsMono.woff2']); }));
   self.skipWaiting();
 });
 

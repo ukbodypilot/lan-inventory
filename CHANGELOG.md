@@ -2,8 +2,33 @@
 
 The version is the git tag. Releases before 2.0.0 were never tagged.
 
-## Unreleased
+## 2.6.0 - 2026-12-01
 
+DNS explorer: every lookup, by device, domain and time.
+
+- **New DNS page** (`dns.html`, in the top bar) with one shared day range (a day, 7, 30 or 90 days, ending on
+  any date) and six views:
+  - **Devices**: queries, blocked (and share), distinct domains, threat hits, new domains and last lookup per
+    device, sortable and filterable, with a per-day (or per-hour) sparkline; online devices with no lookups are
+    listed as "none seen". A row opens its hour-of-day profile, top domains, blocked names and new names.
+  - **Domains**: every registrable domain with queries, device count, top devices, blocked, days active and
+    first/last day; filter by device, text, blocked, threat, new or used by one device only. A row opens the
+    devices that used it and the full names looked up under it, with record types, servers and lists.
+  - **Timeline**: a device x hour (one day) or device x day heatmap, or hour of day summed over the range.
+    A cell opens those lookups.
+  - **Lookups**: the individual lookups (kept 14 days) for 1 h to 14 d or a custom window, filtered by device,
+    text or client IP, result (allowed, blocked, threat), server and domain; optionally the unattributed ones
+    too. Group by domain or device (counted over every match, not only the rows shown) or by full name.
+    Download as CSV.
+  - **Blocked & threats**: threat-list hits from the kept lookups, the most-blocked domains and the devices
+    with the most blocked lookups.
+  - **New domains**: names a device had not used in 30 days, newest first.
+  Clicking a device, domain, chart bar or heatmap cell moves to the matching lookups; links carry the view,
+  range and device in the URL.
+- `dns_explore.py` serves it (`/api/dns/overview`, `/api/dns/domains`, `/api/dns/domain`, `/api/dns/lookups`),
+  read-only over what `dns_activity.py` stores, reading both the unflushed RAM copy and the gzipped disk copy.
+- The device DNS section links to the explorer. DNS charts use the data cyan for queries (blocked stays
+  yellow). Offline cache bumped to v6.
 - **DNS pull failure email.** An AdGuard Home source that can't be read for 30 minutes sends one email, and one
   more when it works again (email only, no voice). `lan-dns.service` needs the same `ALERT_CONFIG` as
   `lan-presence.service` for alerts to send.

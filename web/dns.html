@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DNS · LAN Console</title>
+<link rel="stylesheet" href="rig.css"><link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="nav.css">
+<link rel="stylesheet" href="console.css">
+<style>
+  [hidden] { display: none !important; }
+  :root { --q-ok: var(--c-5g); --q-blk: var(--amber); }  /* allowed = cyan data colour, blocked = attention yellow, threat = red */
+  .toolbar label.field { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+  .toolbar label.field select, .toolbar label.field input { width: auto; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 12px; }
+  .toolbar input[type=search] { flex: 1 1 220px; min-width: 0; }
+  .toolbar .end { margin-left: auto; }
+  .toolbar select, .toolbar input[type=date], .toolbar input[type=datetime-local] { min-height: 36px; }
+  .tabs { margin-bottom: 14px; }
+  .tabs a { cursor: pointer; }
+  .tiles .tile .v { font-family: var(--font-mono); font-size: 22px; }
+  .tile.bad .v { color: var(--red); }
+
+  /* charts */
+  .chart-wrap { position: relative; }
+  .chart-wrap svg { display: block; width: 100%; overflow: visible; }
+  .ax { font: 11px var(--font-mono); fill: var(--mut); }
+  .grid line { stroke: var(--line); stroke-width: 1; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--mut); align-items: center; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  #tip { position: fixed; z-index: 50; pointer-events: none; padding: 6px 9px; border-radius: 4px; font: 12px/1.4 var(--font-mono);
+         background: var(--card); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0,0,0,.25); max-width: 320px; }
+
+  /* tables */
+  table.data th[data-k] { cursor: pointer; user-select: none; white-space: nowrap; }
+  table.data th[data-k]::after { content: ''; margin-left: 4px; }
+  table.data th[aria-sort=descending]::after { content: '▾'; }
+  table.data th[aria-sort=ascending]::after { content: '▴'; }
+  table.data td { padding: 7px 10px; }
+  table.data tbody tr.rw { cursor: pointer; }
+  table.data tbody tr.rw:hover td { background: var(--soft); }
+  table.data tbody tr.open td { background: var(--acc-soft); }
+  table.data td.name { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  table.data td.name small { display: block; color: var(--mut); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+  table.data td.dom { font-family: var(--font-mono); font-size: 13px; word-break: break-all; }
+  table.data td.dom b { font-weight: 600; }
+  tr.drawer > td { background: var(--bg) !important; padding: 14px 16px; cursor: default; }
+  .mini { display: block; }
+  .pct { color: var(--mut); font-size: 12px; margin-left: 4px; }
+  .thr { color: var(--red); font-weight: 600; }
+  .blk { color: var(--amber-text); }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--soft); color: var(--mut); margin-left: 4px; vertical-align: 1px; }
+  .tag.blk { background: var(--amber-soft); color: var(--amber-text); }
+  .tag.thr { background: var(--red-soft); color: var(--red); }
+  .tag.new { background: var(--acc-soft); color: var(--acc-strong); }
+  .linkish { background: none; border: 0; padding: 0; color: var(--acc); cursor: pointer; text-align: left; font: inherit; }
+  .linkish:hover { text-decoration: underline; }
+  .day td { background: var(--soft); font-size: 13px; font-weight: 600; color: var(--fg2); }
+  .foot { margin-top: 10px; font-size: 13px; color: var(--mut); }
+  td.none, p.none { padding: 24px; text-align: center; color: var(--mut); }
+
+  .dgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 980px) { .dgrid { grid-template-columns: 1fr; } }
+  .dgrid h4 { font-size: 12px; margin: 0 0 6px; color: var(--mut); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  ol.bars { display: block; columns: auto; list-style: none; margin: 0; padding: 0; font-size: 12.5px; }
+  ol.bars li { position: relative; display: flex; width: 100%; box-sizing: border-box; gap: 8px; align-items: baseline; padding: 2px 4px; min-width: 0; }
+  ol.bars li .b { position: absolute; left: 0; top: 2px; bottom: 2px; background: color-mix(in srgb, var(--q-ok) 22%, var(--card)); border-radius: 2px; }
+  ol.bars li.am .b { background: color-mix(in srgb, var(--q-blk) 22%, var(--card)); }
+  ol.bars li .n { position: relative; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); }
+  ol.bars li .c { position: relative; font-family: var(--font-mono); color: var(--mut); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .btn { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 4px; border: 1px solid var(--line);
+         background: var(--card); color: var(--fg); text-decoration: none; cursor: pointer; font-size: 13px; }
+  .btn:hover { border-color: var(--acc); }
+
+  /* heatmap */
+  .heat { overflow-x: auto; }
+  .heat table { border-collapse: separate; border-spacing: 2px; font-size: 12px; }
+  .heat th { font: 11px var(--font-mono); color: var(--mut); font-weight: 400; padding: 0 2px; text-align: center; }
+  .heat th.rl { text-align: right; padding-right: 8px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+                font: 12.5px var(--font); color: var(--fg); }
+  .heat td { width: 22px; min-width: 22px; height: 20px; border-radius: 3px; background: var(--soft); cursor: pointer; }
+  .heat td.z { cursor: default; }
+  .heat td.b { box-shadow: inset 0 -3px 0 var(--q-blk); }
+  .heat td.t { box-shadow: inset 0 -3px 0 var(--red); }
+  .heat td.tot { background: none; cursor: default; width: auto; padding-left: 8px; font-family: var(--font-mono); color: var(--mut); text-align: right; }
+  .scale { display: inline-flex; gap: 2px; vertical-align: middle; margin: 0 6px; }
+  .scale i { width: 16px; height: 10px; border-radius: 2px; display: inline-block; }
+
+  .tablebox .meter > div { background: var(--q-ok); }
+  .facets { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; margin-bottom: 8px; color: var(--mut); }
+  .facets b { font-family: var(--font-mono); color: var(--fg); }
+  td.when { white-space: nowrap; font-family: var(--font-mono); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="pagehead" id="pagehead"><h1>DNS</h1>
+    <nav class="subnav tabs" aria-label="DNS views" id="tabs">
+      <a data-tab="devices">Devices</a><a data-tab="domains">Domains</a><a data-tab="timeline">Timeline</a>
+      <a data-tab="lookups">Lookups</a><a data-tab="blocked">Blocked &amp; threats</a><a data-tab="new">New domains</a>
+    </nav>
+  </div>
+  <div id="banner" role="alert"></div>
+
+  <!-- shared range for the aggregate views -->
+  <div class="toolbar" id="aggtools">
+    <div class="seg" role="group" aria-label="Range" id="range">
+      <button type="button" data-d="1">Day</button><button type="button" data-d="7">7 days</button>
+      <button type="button" data-d="30">30 days</button><button type="button" data-d="90">90 days</button>
+    </div>
+    <label class="field small">ending <input type="date" id="end" aria-label="Last day of the range"></label>
+    <button type="button" class="btn" id="today" title="Range ends today">Today</button>
+    <span class="end small mut" id="rangenote"></span>
+  </div>
+
+  <section class="tiles" id="tiles" aria-label="Totals for the range"></section>
+
+  <!-- Devices -->
+  <section class="card" data-view="devices">
+    <div class="cardhead"><h2>Queries per <span id="netunit">day</span>, all devices</h2>
+      <span class="legend end"><span><i style="background:var(--q-ok)"></i>allowed</span><span><i style="background:var(--q-blk)"></i>blocked</span></span></div>
+    <div class="chart-wrap" id="netchart"></div>
+  </section>
+  <section class="card" data-view="devices" style="margin-top:14px">
+    <div class="toolbar">
+      <input type="search" id="devq" placeholder="Filter: name, vendor, MAC, IP, type…" aria-label="Filter devices">
+      <label class="check small"><input type="checkbox" id="silent" checked> Show online devices with no lookups</label>
+    </div>
+    <div class="tablebox"><table class="data" id="devtable">
+      <thead><tr><th data-k="name">Device</th><th data-k="q" class="num">Queries</th><th data-k="blocked" class="num">Blocked</th>
+        <th data-k="domains" class="num">Domains</th><th data-k="threats" class="num" title="Distinct domains on a threat list">Threats</th>
+        <th data-k="new" class="num" title="Domains this device had not used in 30 days">New</th><th data-k="last">Last lookup</th>
+        <th style="cursor:default">Per <span class="unit">day</span></th></tr></thead>
+      <tbody id="devrows"></tbody></table></div>
+    <p class="foot" id="devfoot"></p>
+  </section>
+
+  <!-- Domains -->
+  <section class="card" data-view="domains">
+    <div class="toolbar">
+      <select id="domdev" aria-label="Device"><option value="">All devices</option></select>
+      <input type="search" id="domq" placeholder="Filter domains…" aria-label="Filter domains">
+      <div class="seg" role="group" aria-label="Show" id="domkind">
+        <button type="button" data-k="" aria-pressed="true">All</button><button type="button" data-k="blocked">Blocked</button>
+        <button type="button" data-k="threat">Threat</button><button type="button" data-k="new">New</button>
+        <button type="button" data-k="one" title="Used by exactly one device">One device</button>
+      </div>
+    </div>
+    <div class="tablebox"><table class="data" id="domtable">
+      <thead><tr><th data-k="d">Domain</th><th data-k="q" class="num">Queries</th><th data-k="n_dev" class="num">Devices</th>
+        <th style="cursor:default">Top devices</th><th data-k="b" class="num">Blocked</th><th data-k="n_days" class="num">Days</th>
+        <th data-k="first">First day</th><th data-k="last">Last day</th></tr></thead>
+      <tbody id="domrows"></tbody></table></div>
+    <p class="foot" id="domfoot"></p>
+  </section>
+
+  <!-- Timeline -->
+  <section class="card" data-view="timeline">
+    <div class="toolbar">
+      <div class="seg" role="group" aria-label="Columns" id="heatmode">
+        <button type="button" data-m="auto" aria-pressed="true" title="Hours for a single day, days for a longer range">Over time</button>
+        <button type="button" data-m="hod" title="Hour of day, summed over the range: when each device is active">Hour of day</button>
+      </div>
+      <label class="field small">Rows <select id="heatn"><option value="25">top 25</option><option value="50">top 50</option><option value="999">all</option></select></label>
+      <input type="search" id="heatq" placeholder="Filter devices…" aria-label="Filter devices">
+      <span class="legend end">fewer<span class="scale" id="heatscale"></span>more · <span><i style="background:var(--q-blk)"></i>blocked</span></span>
+    </div>
+    <div class="heat" id="heat"></div>
+    <p class="foot" id="heatfoot"></p>
+  </section>
+
+  <!-- Lookups -->
+  <section class="card" data-view="lookups">
+    <div class="toolbar">
+      <div class="seg" role="group" aria-label="Time range" id="lrange">
+        <button type="button" data-s="3600">1h</button><button type="button" data-s="21600">6h</button>
+        <button type="button" data-s="86400" aria-pressed="true">24h</button><button type="button" data-s="604800">7d</button>
+        <button type="button" data-s="1209600">14d</button><button type="button" data-s="custom">Custom</button>
+      </div>
+      <span id="lcustom" hidden><input type="datetime-local" id="lfrom" aria-label="From"> – <input type="datetime-local" id="lto" aria-label="To"></span>
+    </div>
+    <div class="toolbar">
+      <select id="ldev" aria-label="Device"><option value="">All devices</option></select>
+      <input type="search" id="lq" placeholder="Search a name (contains) or a client IP…" aria-label="Search lookups">
+      <div class="seg" role="group" aria-label="Result" id="lstatus">
+        <button type="button" data-v="" aria-pressed="true">All</button><button type="button" data-v="allowed">Allowed</button>
+        <button type="button" data-v="blocked">Blocked</button><button type="button" data-v="threat">Threat</button>
+      </div>
+      <select id="lsrc" aria-label="DNS server"><option value="">Both servers</option></select>
+      <label class="check small"><input type="checkbox" id="lna"> Unattributed too</label>
+    </div>
+    <div class="toolbar">
+      <span class="small mut">Group</span>
+      <div class="seg" role="group" aria-label="Group by" id="lgroup">
+        <button type="button" data-g="" aria-pressed="true">None</button><button type="button" data-g="domain">Domain</button>
+        <button type="button" data-g="device">Device</button><button type="button" data-g="name">Full name</button>
+      </div>
+      <span id="lreg" hidden class="tag new"></span>
+      <label class="field small end">Rows <select id="llimit"><option>500</option><option>2000</option><option>5000</option></select></label>
+      <button type="button" class="btn" id="lcsv">Download CSV</button>
+    </div>
+    <div class="facets" id="lfacets"></div>
+    <div class="chart-wrap" id="lchart"></div>
+    <div class="tablebox"><table class="data"><thead id="lhead"></thead><tbody id="lrows"></tbody></table></div>
+    <p class="foot" id="lfoot"></p>
+  </section>
+
+  <!-- Blocked & threats -->
+  <section data-view="blocked">
+    <div class="card"><div class="cardhead"><h2>Threat-list hits</h2><span class="small mut end" id="thrnote"></span></div>
+      <div class="tablebox"><table class="data"><thead><tr><th>Time</th><th>Device</th><th>Name</th><th>Server</th><th>List</th></tr></thead>
+        <tbody id="thrrows"></tbody></table></div></div>
+    <div class="row" style="margin-top:14px">
+      <div class="card"><div class="cardhead"><h2>Most-blocked domains</h2></div><ol class="bars" id="blkdom"></ol></div>
+      <div class="card"><div class="cardhead"><h2>Devices with the most blocked lookups</h2></div><ol class="bars" id="blkdev"></ol></div>
+    </div>
+  </section>
+
+  <!-- New -->
+  <section class="card" data-view="new">
+    <div class="toolbar">
+      <select id="newdev" aria-label="Device"><option value="">All devices</option></select>
+      <input type="search" id="newq" placeholder="Filter domains…" aria-label="Filter new domains">
+    </div>
+    <div class="tablebox"><table class="data"><thead><tr><th>Time</th><th>Device</th><th>Domain</th><th class="num">Queries in range</th><th class="num">Devices using it</th></tr></thead>
+      <tbody id="newrows"></tbody></table></div>
+    <p class="foot">A domain counts as new for a device when that device had not used it in the previous 30 days. Nothing is flagged until a device has 2 days of history.</p>
+  </section>
+</main>
+<div id="tip" hidden></div>
+<script src="rig-apps.js"></script><script src="console.js"></script>
+<script src="dns-explorer.js"></script>
+</body>
+</html>

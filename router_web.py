@@ -201,9 +201,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         import dns_activity
         u = urllib.parse.urlparse(self.path)
         q = urllib.parse.parse_qs(u.query)
+        path = u.path.rstrip("/")
         try:
-            if u.path.rstrip("/") == "/api/dns/status":
+            if path == "/api/dns/status":
                 return self._send_json(200, dict(ok=True, **dns_activity.status()))
+            if path in ("/api/dns/overview", "/api/dns/domains", "/api/dns/domain", "/api/dns/lookups"):
+                return self._api_dns_explore(path.rsplit("/", 1)[1], q)
             mac = q["mac"][0].lower()
             if not re.fullmatch(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}", mac):
                 raise ValueError("bad mac")
@@ -212,6 +215,59 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._send_json(400, {"ok": False, "error": f"bad query: {exc}"})
         try:
             self._send_json(200, dict(ok=True, **dns_activity.device(mac, days)))
+        except Exception as exc:  # noqa: BLE001
+            self._send_json(500, {"ok": False, "error": str(exc)})
+
+    def _api_dns_explore(self, what, q):
+        """The DNS explorer page (web/dns.html): overview | domains | domain | lookups (dns_explore.py)."""
+        import dns_explore
+
+        def one(k, default=None):
+            v = q.get(k, [default])[0]
+            return v if v not in ("", None) else default
+
+        def mac_arg():
+            m = one("mac")
+            if m is None:
+                return None
+            m = m.lower()
+            if not re.fullmatch(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}", m):
+                raise ValueError("bad mac")
+            return m
+
+        try:
+            days = int(one("days", "7"))
+            end = dns_explore.parse_day(one("end")) if one("end") else None
+            if what == "overview":
+                fn = lambda: dns_explore.overview(days, end, silent=one("silent", "1") == "1")  # noqa: E731
+            elif what == "domains":
+                fn = lambda m=mac_arg(): dns_explore.domains(days, end, mac=m)  # noqa: E731
+            elif what == "domain":
+                name = one("name", "").lower()
+                if not re.fullmatch(r"[a-z0-9_.()\- ]{1,253}", name):
+                    raise ValueError("bad name")
+                fn = lambda: dns_explore.domain(name, days, end)  # noqa: E731
+            else:
+                now = time.time()
+                since = float(one("since", str(now - 86400)))
+                until = float(one("until")) if one("until") else None
+                status = one("status")
+                if status not in (None, "allowed", "blocked", "threat"):
+                    raise ValueError("bad status")
+                src = one("src")
+                if src is not None and not re.fullmatch(r"[a-z0-9_]{1,20}", src):
+                    raise ValueError("bad src")
+                text = one("q")
+                if text is not None and len(text) > 200:
+                    raise ValueError("search too long")
+                reg = one("reg")
+                fn = lambda m=mac_arg(): dns_explore.lookups(  # noqa: E731
+                    since, until, mac=m, q=text, status=status, src=src, unattributed=one("na") == "1",
+                    reg=reg.lower() if reg else None, limit=int(one("limit", "500")))
+        except (KeyError, ValueError) as exc:
+            return self._send_json(400, {"ok": False, "error": f"bad query: {exc}"})
+        try:
+            self._send_json(200, dict(ok=True, **fn()))
         except Exception as exc:  # noqa: BLE001
             self._send_json(500, {"ok": False, "error": str(exc)})
 
