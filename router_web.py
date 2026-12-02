@@ -78,6 +78,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=WEB_DIR, **kw)
 
+    def end_headers(self):
+        # Pages and scripts change with every release: make browsers revalidate (cheap 304) instead of reusing a
+        # heuristically cached copy for hours. Fonts never change and stay cacheable.
+        if not self.path.startswith("/fonts/"):
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     # -- logging: print to stdout (captured by the systemd journal), always --
     def log_message(self, fmt, *args):
         sys.stdout.write("%s - %s - %s\n" % (self.client_address[0], self._auth_user or "-", fmt % args))
