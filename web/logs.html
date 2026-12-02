@@ -162,6 +162,7 @@
         if (e === 'pull_failed') return ['bad', 'DNS log pull from <b>' + esc(r.source) + '</b> failing' + (r.failing_for ? ' for ' + dur(r.failing_for) : '') + ': ' + esc(r.error)];
         if (e === 'pull_recovered') return ['ok', 'DNS log pull from <b>' + esc(r.source) + '</b> working again after ' + dur(r.failed_for)];
         if (e === 'pull_truncated') return ['bad', 'DNS log pull from <b>' + esc(r.source) + '</b> stopped after ' + r.pages + ' pages; older records in between were skipped'];
+        if (e === 'fail_mail') return [r.sent === false ? 'bad' : '', 'Email: ' + esc(r.subject) + (r.sent === false ? ' (<b>not sent</b>)' : '')];
         if (e === 'threat_alert') return ['bad', 'Threat-list alert sent for ' + r.count + ' lookup(s)'];
         break;
       case 'web':

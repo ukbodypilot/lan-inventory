@@ -209,3 +209,35 @@ class StoreTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FailMailTest(unittest.TestCase):
+    def test_one_mail_after_30_min_and_one_on_recovery(self):
+        import urllib.error
+        import lan_log
+        import notify
+        tmp = tempfile.TemporaryDirectory()
+        env = os.path.join(tmp.name, "a.env")
+        with open(env, "w") as f:
+            f.write("MAIN_AGH_URL=http://10.20.30.53:3000\n")
+        saved = (da.WORK, da.DISK, da.ENV_FILE, da.PRESENCE, lan_log.LOG_DIR, notify.send_email)
+        sent = []
+        da.WORK = da.DISK = os.path.join(tmp.name, "dns")
+        da.ENV_FILE, da.PRESENCE, lan_log.LOG_DIR = env, os.path.join(tmp.name, "none.json"), os.path.join(tmp.name, "logs")
+        notify.send_email = lambda subject, body, cfg=None: sent.append(subject) or True
+
+        def down(src, path, params):
+            raise urllib.error.URLError("timed out")
+        try:
+            for i in range(12):  # every 3 min for 36 min
+                da.pull(now=T0 + i * 180, get=down)
+            self.assertEqual(len(sent), 1)
+            self.assertIn("failing", sent[0])
+            da.pull(now=T0 + 12 * 180, get=FakeLog([rec(T0 + 12 * 180 - 5, "10.20.30.40", "a.example.com")]))
+            self.assertEqual(len(sent), 2)
+            self.assertIn("working again", sent[1])
+            da.pull(now=T0 + 13 * 180, get=FakeLog([]))
+            self.assertEqual(len(sent), 2)
+        finally:
+            da.WORK, da.DISK, da.ENV_FILE, da.PRESENCE, lan_log.LOG_DIR, notify.send_email = saved
+            tmp.cleanup()

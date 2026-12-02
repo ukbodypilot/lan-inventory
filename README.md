@@ -193,7 +193,7 @@ and the device list gets a **DNS 24h** column (queries, blocked in brackets).
   `state/ram/dns/` and is copied to disk hourly; after a reboot the pull resumes from the disk copy's cursor.
 - **Health:** the Logs page shows a DNS card (last pull per source, records pulled/new/overlap dropped,
   attributed / not attributable / unresolved, errors) and a `dns` stream (pull failures, recoveries, threat
-  alerts). `python3 dns_activity.py status` prints the same. `GET /api/dns/status`, `GET /api/dns?mac=&days=`.
+  alerts). A source failing for 30 minutes sends one email, and one more when it recovers. `python3 dns_activity.py status` prints the same. `GET /api/dns/status`, `GET /api/dns?mac=&days=`.
   The MCP server has `device_dns(mac, days)` and DNS totals in `network_summary`.
 
 `adguard.env` (git-ignored, mode 600), one source per `<NAME>_AGH_URL` (the name becomes its tag):

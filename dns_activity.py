@@ -9,7 +9,8 @@ Run every few minutes (lan-dns.timer). For each configured AdGuard Home (adguard
            An IP nobody held yet goes to a pending list and is retried for PENDING_SECONDS.
   store    per MAC, per local day: queries, blocked, 24 hourly buckets, registrable domains, blocked names
            (with the matching list), threat-list hits, domains this MAC never used before.
-  alert    a threat-list hit sends one alert per MAC + name per day through notify.py.
+  alert    a threat-list hit sends one alert per MAC + name per day through notify.py; a source failing for 30 min
+           sends one email (and one more when it recovers).
 
 Clients that can't be a device: loopback, IPv6, the default gateway (a router forwarding for others) and any
 network in DNS_NOT_ATTRIBUTABLE. They are counted per reason, never per device.
@@ -630,6 +631,18 @@ def send_threat_alerts(store, hits, now):
     return len(todo)
 
 
+def fail_mail(name, src, subject, body):
+    """Email only (no voice) about a source that stopped / started answering. True if sent or email isn't set up."""
+    try:
+        import notify
+        ok = notify.send_email(subject, body)
+    except Exception as e:  # never break the pull
+        print("dns: fail mail: %s: %s" % (type(e).__name__, str(e)[:200]))
+        return False
+    log("fail_mail", source=name, subject=subject, sent=ok)
+    return ok is not False
+
+
 def pull(now=None, get=_get):
     now = now or time.time()
     cfg = env()
@@ -667,11 +680,23 @@ def pull(now=None, get=_get):
             if first or now - cur.get("err_logged", 0) >= FAIL_ALERT_SECONDS:
                 log("pull_failed", source=name, error=err, failing_for=round(now - cur["err_since"]))
                 cur["err_logged"] = now
+            if now - cur["err_since"] >= FAIL_ALERT_SECONDS and not cur.get("fail_mailed"):
+                if fail_mail(name, src, "DNS log pull from %s failing" % name,
+                             "lan-inventory has not been able to read the AdGuard Home query log at %s since %s (%d min).\n\n"
+                             "Last error: %s\n\nNothing is lost while AdGuard still keeps the records: the pull resumes from "
+                             "where it stopped. You'll get one more email when it works again." % (
+                                 src["url"], time.strftime("%H:%M", time.localtime(cur["err_since"])),
+                                 (now - cur["err_since"]) // 60, err)):
+                    cur["fail_mailed"] = now
             run[name] = {"error": err}
             continue
         if cur.get("err_since"):
             log("pull_recovered", source=name, failed_for=round(now - cur["err_since"]))
-        for k in ("err_since", "last_err", "err_logged"):
+            if cur.get("fail_mailed"):
+                fail_mail(name, src, "DNS log pull from %s working again" % name,
+                          "The AdGuard Home query log at %s is readable again after %d min. The pull caught up from where it "
+                          "stopped." % (src["url"], (now - cur["err_since"]) // 60))
+        for k in ("err_since", "last_err", "err_logged", "fail_mailed"):
             cur.pop(k, None)
         cur.update(nc, last_ok=now, threat_lists=sorted(threat.get(name, ())))
         c["pulled"] += st["pulled"]

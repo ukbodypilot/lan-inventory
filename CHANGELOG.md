@@ -4,6 +4,10 @@ The version is the git tag. Releases before 2.0.0 were never tagged.
 
 ## Unreleased
 
+- **DNS pull failure email.** An AdGuard Home source that can't be read for 30 minutes sends one email, and one
+  more when it works again (email only, no voice). `lan-dns.service` needs the same `ALERT_CONFIG` as
+  `lan-presence.service` for alerts to send.
+
 ## 2.5.0 - 2026-12-01
 
 DNS activity per device, from AdGuard Home.
