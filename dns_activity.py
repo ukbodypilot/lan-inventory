@@ -840,10 +840,13 @@ def status(now=None):
     """Counters and health for the Logs page, /api/dns/status and the MCP summary."""
     now = now or time.time()
     cur = jload(os.path.join(WORK, "cursor.json"), None) or jload(os.path.join(DISK, "cursor.json"), {}) or {}
-    out = {"configured": sorted(sources()), "last_pull": cur.get("last_pull"), "last_run": cur.get("last_run"),
+    configured = sorted(sources())
+    out = {"configured": configured, "last_pull": cur.get("last_pull"), "last_run": cur.get("last_run"),
            "flushed": cur.get("flushed"), "pending": len(cur.get("pending") or []),
            "counters": cur.get("counters") or {}, "sources": {}}
     for name, s in (cur.get("sources") or {}).items():
+        if name not in configured:           # removed from adguard.env: its cursor stays (a re-add resumes) but it isn't shown
+            continue
         failing = now - s["err_since"] if s.get("err_since") else 0
         out["sources"][name] = {"last_ok": s.get("last_ok"), "last_try": s.get("last_try"),
                                 "newest_record": ns_iso(s["hw_ns"]) if s.get("hw_ns") else None,
