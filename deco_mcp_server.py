@@ -308,6 +308,21 @@ def device_dns(mac: str, days: int = 7) -> dict:
 
 
 @server.tool()
+def dns_performance(minutes: int = 60) -> dict:
+    """DNS speed and caching of each AdGuard Home server over the last `minutes` (max 10080), read live from its
+    API (read-only, no router contact). Per source: who answered (cache, blocked, each upstream) with share and
+    median/p95/p99 time; cache hit rate; repeat lookups split into served-from-cache, missed while the previous
+    answer was still valid, and missed after it expired; upstream answer TTLs; slow uncached lookups (>1 s) by hour
+    and name; cache hit rate by hour; cache settings; block lists with rule counts; AdGuard's own counters.
+    Times are AdGuard server time; a device also waits for the LAN round trip (~1 ms wired, more on Wi-Fi)."""
+    import dns_activity
+    import dns_perf
+    if not dns_activity.sources():
+        raise ToolError("no AdGuard Home configured (adguard.env)")
+    return dns_perf.performance(minutes)
+
+
+@server.tool()
 def get_logs(streams: list[str] | None = None, minutes: int = 60, contains: str | None = None,
              limit: int = 100) -> list[dict]:
     """Events lan-inventory logged, newest first -- no router contact. streams: any of

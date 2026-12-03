@@ -2,6 +2,18 @@
 
 The version is the git tag. Releases before 2.0.0 were never tagged.
 
+## 2.8.0 - 2026-12-02
+
+- **DNS performance.** New `dns_perf.py` (`python3 dns_perf.py [minutes]`) and MCP tool `dns_performance(minutes)`:
+  read-only, live from each AdGuard Home's API. Who answered (cache, blocked, each upstream) with share and
+  median/p95/p99 server time; cache hit rate; repeat lookups split into served from cache, missed while the previous
+  answer was still valid, and missed after it expired; upstream answer TTLs; slow uncached lookups by hour and name;
+  cache hit rate by hour; cache settings, block lists with rule counts, and AdGuard's own counters. Times are
+  AdGuard's server time; a device also waits for the LAN round trip.
+- **Cache hits per device.** Each answered lookup is now filed as a cache hit or an upstream fetch (`k` in the raw
+  record, hourly `hc`/`hu` per device per day). The Devices page DNS section shows "% from cache" for the last
+  24 hours and per day. Days recorded before this release have no split and show nothing.
+
 ## 2.7.0 - 2026-12-01
 
 - **Blocking on/off.** A Blocking control at the top of the DNS page turns filtering off on every AdGuard Home

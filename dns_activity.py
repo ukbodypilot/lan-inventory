@@ -363,7 +363,7 @@ def compact(r, src):
     q = r.get("question") or {}
     return {"t": to_ns(r["time"]), "s": src, "c": r.get("client") or "",
             "q": (q.get("name") or "").lower().rstrip("."), "y": q.get("type") or "",
-            "b": str(r.get("reason") or "").startswith("Filtered"),
+            "b": str(r.get("reason") or "").startswith("Filtered"), "k": bool(r.get("cached")),
             "l": sorted({x.get("filter_list_id") for x in (r.get("rules") or []) if x.get("filter_list_id") is not None})}
 
 
@@ -477,6 +477,9 @@ class Store:
             rec["dom"][reg] = rec["dom"].get(reg, 0) + 1
         else:
             rec["dom"]["(other)"] = rec["dom"].get("(other)", 0) + 1
+        if not c["b"]:  # answered: from AdGuard's cache, or fetched from an upstream (tracked since 2026-12-02)
+            f = "hc" if c.get("k") else "hu"
+            rec.setdefault(f, [0] * 24)[h] += 1
         hit = None
         if c["b"]:
             rec["blocked"] += 1
@@ -780,9 +783,11 @@ def _sum_24h(now, macs=None):
         for mac, r in (day.get("macs") or {}).items():
             if macs is not None and mac not in macs:
                 continue
-            o = out.setdefault(mac, {"q": 0, "blocked": 0, "threats": 0})
+            o = out.setdefault(mac, {"q": 0, "blocked": 0, "threats": 0, "cache": 0, "upstream": 0})
             o["q"] += sum(r["hours"][i] for i in hours)
             o["blocked"] += sum(r["hb"][i] for i in hours)
+            o["cache"] += sum((r.get("hc") or [0] * 24)[i] for i in hours)
+            o["upstream"] += sum((r.get("hu") or [0] * 24)[i] for i in hours)
             o["threats"] += sum(1 for t in r["thr"].values() if t["last"] / 1e9 >= now - 86400)
     return out
 
@@ -805,7 +810,7 @@ def device(mac, days=7, now=None):
             per.append({"date": d, "q": 0, "blocked": 0})
             continue
         per.append({"date": d, "q": r["q"], "blocked": r["blocked"], "hours": r["hours"], "hb": r["hb"],
-                    "domains": len(r["dom"])})
+                    "domains": len(r["dom"]), "cache": sum(r.get("hc") or []), "upstream": sum(r.get("hu") or [])})
         for k, v in r["dom"].items():
             dom[k] = dom.get(k, 0) + v
         for k, (v, lst) in r["blk"].items():
@@ -817,7 +822,7 @@ def device(mac, days=7, now=None):
             new.append({"domain": k, "at": ns_iso(t)})
         for k, v in r["src"].items():
             src[k] = src.get(k, 0) + v
-    h24 = _sum_24h(now, {mac}).get(mac, {"q": 0, "blocked": 0, "threats": 0})
+    h24 = _sum_24h(now, {mac}).get(mac, {"q": 0, "blocked": 0, "threats": 0, "cache": 0, "upstream": 0})
     # 24 hourly buckets ending with the current hour
     today, yday = per[-1], (per[-2] if len(per) > 1 else {})
     hnow = time.localtime(now).tm_hour
@@ -827,7 +832,8 @@ def device(mac, days=7, now=None):
     for i in range(hnow + 1):
         hourly.append([(today.get("hours") or [0] * 24)[i], (today.get("hb") or [0] * 24)[i]])
     return {"mac": mac, "days": per, "h24": h24, "hourly": hourly, "hour_now": hnow,
-            "total": {"q": sum(p["q"] for p in per), "blocked": sum(p["blocked"] for p in per)},
+            "total": {"q": sum(p["q"] for p in per), "blocked": sum(p["blocked"] for p in per),
+                      "cache": sum(p.get("cache", 0) for p in per), "upstream": sum(p.get("upstream", 0) for p in per)},
             "top": sorted(dom.items(), key=lambda kv: -kv[1])[:20],
             "unique_domains": len(dom),
             "blocked": sorted(([k, v[0], v[1]] for k, v in blk.items()), key=lambda x: -x[1])[:20],

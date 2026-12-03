@@ -163,7 +163,7 @@ class StoreTest(unittest.TestCase):
         self.assertEqual([(m, c["q"]) for m, c in hits], [(A, "bad.example.org")])
         st.save(T0 + 60)
         out = da.device(A, 2, now=T0 + 60)
-        self.assertEqual(out["total"], {"q": 4, "blocked": 2})
+        self.assertEqual(out["total"], {"q": 4, "blocked": 2, "cache": 0, "upstream": 2})
         self.assertEqual(out["threats"][0]["name"], "bad.example.org")
         self.assertEqual(out["threats"][0]["list"], 777)
         self.assertEqual(len(out["hourly"]), 24)
@@ -171,6 +171,35 @@ class StoreTest(unittest.TestCase):
         # after the window, the unmatched IP is counted as unresolved, not kept forever
         n2, _, p2 = da.process(st, pending, da.Resolver(self.pres()), T0 + 60 + da.PENDING_SECONDS + 1, {}, (), "10.20.30.1", LAN)
         self.assertEqual((n2["unresolved"], p2), (1, []))
+
+    def test_cache_hits_vs_upstream(self):
+        st = da.Store(self.work, self.disk)
+        cached = dict(rec(T0 + 10, "10.20.30.40", "b.example.com"), cached=True)
+        recs = [da.compact(cached, "main"),
+                da.compact(dict(rec(T0 + 11, "10.20.30.40", "b.example.com"), cached=True), "main"),
+                da.compact(rec(T0 + 12, "10.20.30.40", "c.example.com"), "main"),
+                da.compact(dict(rec(T0 + 13, "10.20.30.40", "ads.example.net", "FilteredBlackList", [1]), cached=True), "main")]
+        self.assertTrue(recs[0]["k"])
+        self.assertFalse(recs[2]["k"])
+        da.process(st, recs, da.Resolver(self.pres()), T0 + 60, {}, (), "10.20.30.1", LAN)
+        st.save(T0 + 60)
+        out = da.device(A, 1, now=T0 + 60)
+        # blocked lookups are neither: only answered ones split into cache vs upstream
+        self.assertEqual((out["h24"]["cache"], out["h24"]["upstream"]), (2, 1))
+        self.assertEqual((out["days"][-1]["cache"], out["days"][-1]["upstream"]), (2, 1))
+        self.assertEqual(out["total"]["cache"], 2)
+
+    def test_day_recorded_before_cache_tracking(self):
+        st = da.Store(self.work, self.disk)
+        da.process(st, [da.compact(rec(T0 + 10, "10.20.30.40", "b.example.com"), "main")], da.Resolver(self.pres()),
+                   T0 + 60, {}, (), "10.20.30.1", LAN)
+        r = st.day(da.local_day(T0 + 10))["macs"][A]
+        r.pop("hc", None), r.pop("hu", None)  # as a day file written by an older version
+        st.dirty.add(da.local_day(T0 + 10))
+        st.save(T0 + 60)
+        out = da.device(A, 1, now=T0 + 60)
+        self.assertEqual((out["h24"]["cache"], out["h24"]["upstream"]), (0, 0))
+        self.assertEqual(out["days"][-1]["cache"], 0)
 
     def test_first_seen_domains_after_baseline(self):
         st = da.Store(self.work, self.disk)

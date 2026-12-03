@@ -52,6 +52,12 @@
       '" preserveAspectRatio="none" role="img" aria-label="DNS queries per hour, last 24 hours">' + bars + '</svg><div class="bw-x">' + labels + '</div></div>';
   }
 
+  // Answered lookups split into AdGuard cache hits and fetches from an upstream. Tracked since 2026-12-02, so older days have neither.
+  function cacheShare(o) {
+    var n = (o.cache || 0) + (o.upstream || 0);
+    return n ? Math.round(o.cache / n * 100) : null;
+  }
+
   function list(rows, cls) {
     return rows.length ? '<ol class="dns-list ' + (cls || '') + '">' + rows.join('') + '</ol>' : '<p class="bw-note">None.</p>';
   }
@@ -61,7 +67,10 @@
     var head = '<div class="bw-head"><h3>DNS, last 24 hours</h3><span class="bw-legend"><i style="background:var(--c-5g)"></i>queries ' +
       '<i style="background:var(--amber)"></i>blocked · ' + num(t.q) + ' queries, ' + num(t.blocked) + ' blocked in ' + DAYS + ' days · ' +
       j.unique_domains + ' domains</span></div>';
+    var pc = cacheShare(h);
     var kpi = '<div class="dns-kpi"><span><b>' + num(h.q) + '</b> queries</span><span><b>' + num(h.blocked) + '</b> blocked</span>' +
+      (pc == null ? '' : '<span title="Answered lookups (not blocked): from AdGuard\'s cache vs fetched from an upstream DNS server">' +
+        '<b>' + pc + '%</b> from cache <span class="mut">(' + num(h.cache) + ' cached · ' + num(h.upstream) + ' fetched)</span></span>') +
       (j.threats.length ? '<span class="dns-thr"><b>' + j.threats.length + '</b> threat-list hit' + (j.threats.length > 1 ? 's' : '') + '</span>' : '') +
       '<span class="mut">' + Object.keys(j.sources).map(function (k) { return esc(k) + ' ' + num(j.sources[k]); }).join(' · ') + '</span></div>';
     if (!t.q) {
@@ -88,7 +97,7 @@
       return '<tr><td>' + esc(new Date(d.date + 'T12:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })) + '</td>' +
         '<td class="bw-bar"><i style="width:' + ((d.q - d.blocked) / hi * 100).toFixed(1) + '%;background:var(--c-5g)"></i><i style="width:' +
         (d.blocked / hi * 100).toFixed(1) + '%;background:var(--amber)"></i></td><td class="bw-num">' + num(d.q) + '</td><td class="bw-sub">' +
-        (d.blocked ? num(d.blocked) + ' blocked' : '') + '</td></tr>';
+        [d.blocked ? num(d.blocked) + ' blocked' : '', cacheShare(d) == null ? '' : cacheShare(d) + '% cache'].filter(Boolean).join(' · ') + '</td></tr>';
     }).join('');
     return head + kpi + hourly(j.hourly, j.hour_now) +
       '<div class="dns-grid">' +
@@ -100,7 +109,7 @@
       '</div>' +
       '<h3 class="bw-h3">Per day</h3><div class="bw-wrap"><table class="bw-days"><tbody>' + days + '</tbody></table></div>' +
       '<p class="bw-note">From AdGuard Home query logs, matched to this device by the address it held at the moment of each lookup. ' +
-      'Domains are grouped by registrable name. Lookups sent straight to the router, or to a DNS server of the device\'s own, are not seen. ' +
+      'Domains are grouped by registrable name. "From cache" counts answered lookups AdGuard served from its cache rather than fetching upstream (tracked since 2 Dec 2026). Lookups sent straight to the router, or to a DNS server of the device\'s own, are not seen. ' +
       '<a href="dns.html?tab=lookups&mac=' + encodeURIComponent(j.mac) + '">Every lookup</a> · <a href="dns.html?tab=domains&mac=' + encodeURIComponent(j.mac) + '">All its domains</a> in the DNS explorer.</p>';
   };
 
