@@ -2,6 +2,12 @@
 
 The version is the git tag. Releases before 2.0.0 were never tagged.
 
+## 2.9.0 - 2026-12-03
+
+- **DNS explorer: cache hits.** The Devices table has a "From cache" column (sortable; hover for cached vs fetched
+  counts) and the tiles a "From cache" share for the range. `api/dns/overview` returns `cache` and `upstream` per
+  device and in the totals. Only lookups since 2.8.0 are split; a device with none shows "–".
+
 ## 2.8.0 - 2026-12-02
 
 - **DNS performance.** New `dns_perf.py` (`python3 dns_perf.py [minutes]`) and MCP tool `dns_performance(minutes)`:

@@ -185,7 +185,11 @@
     S.dom = null;
     return LC.api('api/dns/overview?' + rangeQ() + '&silent=' + ($('silent').checked ? 1 : 0)).then(function (j) {
       j.byMac = {};
-      j.devices.forEach(function (d) { j.byMac[d.mac] = d; d.bpct = d.q ? d.blocked / d.q : 0; d.lastSort = d.last || ''; });
+      j.devices.forEach(function (d) {
+        j.byMac[d.mac] = d; d.bpct = d.q ? d.blocked / d.q : 0; d.lastSort = d.last || '';
+        var ans = (d.cache || 0) + (d.upstream || 0);
+        d.cpct = ans ? d.cache / ans : -1;  // -1: nothing answered in range, or only days before cache counting began
+      });
       S.ov = j;
       LC.banner('');
       syncRange();
@@ -204,6 +208,8 @@
     $('tiles').innerHTML =
       tile('Queries', num(t.q), r.days === 1 ? dayLabel(r.end, true) : dayLabel(r.start) + ' – ' + dayLabel(r.end)) +
       tile('Blocked', num(t.blocked), pct(t.blocked, t.q) + ' of queries') +
+      tile('From cache', (t.cache + t.upstream) ? pct(t.cache, t.cache + t.upstream) : '–',
+        (t.cache + t.upstream) ? num(t.cache) + ' cached · ' + num(t.upstream) + ' fetched' : 'counted since 2 Dec 2026') +
       tile('Devices', num(t.devices), S.ov.devices.filter(function (d) { return d.silent; }).length + ' online with none seen') +
       tile('Domains', num(t.domains), 'distinct registrable names') +
       tile('Threat hits', num(thr), thr ? 'domains on a threat list' : 'none in range', thr ? 'bad' : '') +
@@ -247,10 +253,12 @@
         esc(d.name) + (d.silent ? '<span class="tag">none seen</span>' : '') +
         '<small>' + esc([d.type, d.vendor && d.vendor !== d.name ? d.vendor : '', d.ip, d.mac].filter(Boolean).join(' · ')) + '</small></td>' +
         '<td class="num">' + num(d.q) + '</td><td class="num">' + (d.blocked ? '<span class="blk">' + num(d.blocked) + '</span><span class="pct">' + pct(d.blocked, d.q) + '</span>' : '<span class="mut">0</span>') + '</td>' +
+        '<td class="num"' + (d.cpct >= 0 ? ' title="' + num(d.cache) + ' cached · ' + num(d.upstream) + ' fetched upstream"' : '') + '>' +
+          (d.cpct >= 0 ? pct(d.cache, d.cache + d.upstream) : '<span class="mut">–</span>') + '</td>' +
         '<td class="num">' + num(d.domains) + '</td><td class="num">' + (d.threats ? '<span class="thr">' + d.threats + '</span>' : '<span class="mut">0</span>') + '</td>' +
         '<td class="num">' + (d.new || '<span class="mut">0</span>') + '</td><td class="small" title="' + esc(d.last ? dt(d.last) : '') + '">' + ago(d.last) + '</td>' +
         '<td>' + (d.q ? spark(series, seriesB) : '') + '</td></tr>';
-    }).join('') || '<tr><td colspan="8" class="none">No devices match.</td></tr>';
+    }).join('') || '<tr><td colspan="9" class="none">No devices match.</td></tr>';
     var silent = S.ov.devices.filter(function (d) { return d.silent; }).length;
     $('devfoot').textContent = rows.length + ' devices' + (silent ? ' (' + silent + ' online with no lookups seen: they may use a DNS server of their own, or are still on the old one)' : '') +
       '. Click a row for detail.';
@@ -265,7 +273,7 @@
   });
   $('devrows').addEventListener('click', function (e) {
     var tr = e.target.closest('tr.rw'); if (!tr || e.target.closest('.drawer')) return;
-    toggleDrawer(tr, 8, function (box) { deviceDrawer(box, S.ov.byMac[tr.dataset.mac]); });
+    toggleDrawer(tr, 9, function (box) { deviceDrawer(box, S.ov.byMac[tr.dataset.mac]); });
   });
 
   function toggleDrawer(tr, cols, fill) {

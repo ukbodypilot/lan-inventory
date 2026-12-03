@@ -90,7 +90,7 @@ def overview(days=7, end=None, now=None, silent=True):
     dates = day_range(days, end, now)
     info = device_info()
     devs = {}
-    tot = {"q": 0, "blocked": 0, "na": {}, "unresolved": 0, "daily": [], "hours": [0] * 24, "hb": [0] * 24}
+    tot = {"q": 0, "blocked": 0, "cache": 0, "upstream": 0, "na": {}, "unresolved": 0, "daily": [], "hours": [0] * 24, "hb": [0] * 24}
     all_domains = set()
     for i, d in enumerate(dates):
         day = da.load_day(d) or {}
@@ -98,11 +98,17 @@ def overview(days=7, end=None, now=None, silent=True):
         for mac, r in (day.get("macs") or {}).items():
             o = devs.get(mac)
             if o is None:
-                o = devs[mac] = {"mac": mac, "q": 0, "blocked": 0, "dom": set(), "threats": 0, "new": 0, "first": None,
+                o = devs[mac] = {"mac": mac, "q": 0, "blocked": 0, "cache": 0, "upstream": 0, "dom": set(), "threats": 0, "new": 0, "first": None,
                                  "last": None, "src": {}, "daily": [0] * len(dates), "daily_b": [0] * len(dates),
                                  "hours": [0] * 24, "hb": [0] * 24}
             o["q"] += r["q"]
             o["blocked"] += r["blocked"]
+            # answered lookups: AdGuard cache hit vs upstream fetch (days before 2026-12-02 have neither)
+            hc, hu = sum(r.get("hc") or ()), sum(r.get("hu") or ())
+            o["cache"] += hc
+            o["upstream"] += hu
+            tot["cache"] += hc
+            tot["upstream"] += hu
             o["dom"].update(k for k in r["dom"] if k != "(other)")
             o["threats"] += len(r.get("thr") or {})
             o["new"] += len(r.get("new") or {})
@@ -136,7 +142,7 @@ def overview(days=7, end=None, now=None, silent=True):
     if silent:
         for mac, i in info.items():
             if i.get("online") and mac not in devs:
-                out.append(dict(i, mac=mac, q=0, blocked=0, domains=0, threats=0, new=0, first=None, last=None, src={},
+                out.append(dict(i, mac=mac, q=0, blocked=0, cache=0, upstream=0, domains=0, threats=0, new=0, first=None, last=None, src={},
                                 daily=[0] * len(dates), daily_b=[0] * len(dates), hours=[0] * 24, hb=[0] * 24, silent=True))
     out.sort(key=lambda o: -o["q"])
     tot["devices"] = len(devs)
