@@ -267,7 +267,8 @@ see `deco_tmp.py`'s module docstring.
 - **Login:** the whole site (not just the router page) sits behind HTTP Basic Auth -
   `ROUTER_WEB_USER`/`ROUTER_WEB_PASS` in `router.env` (git-ignored, mode 600), **default `user`/`user`** -
   `router_web.py` prints a loud warning on startup while that default is live. Change it before leaving this
-  reachable beyond localhost.
+  reachable beyond localhost. `ROUTER_WEB_HOME_VIEW=1` lets home-network and Tailscale visitors view the pages
+  and Refresh without it; router writes and the DNS blocking switch still ask.
 - **Credentials:** `router.env` next to the code (same KEY=VALUE convention as `alerts.env`) needs
   `DECO_HOST`, `DECO_EMAIL`, `DECO_ACCTPW` - your TP-Link *account* email/password, not the admin page's.
   Missing credentials just mean the router page/collector sit idle; the device page keeps working.

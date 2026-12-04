@@ -15,6 +15,7 @@ Every request is logged (method, path, remote IP, authenticated user, status)
 """
 import base64
 import http.server
+import ipaddress
 import json
 import re
 import os
@@ -74,6 +75,35 @@ def _deco_client(cfg):
     return deco_tmp.DecoClient(cfg["DECO_HOST"], email, password)
 
 
+# LAN + Tailscale (and loopback: this box). Judged from the socket address only.
+HOME_NETS = [ipaddress.ip_network(n) for n in (
+    "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "::1/128", "fc00::/7", "fe80::/10")]
+
+
+def home_visitor(remote: str, headers) -> bool:
+    """May this request be served without a login (ROUTER_WEB_HOME_VIEW)? Only asked for viewing and refresh.
+
+    With no password in the way, also require an address-like Host (blocks DNS rebinding reading the pages) and
+    refuse requests another site's page started."""
+    try:
+        if not any(ipaddress.ip_address(remote) in n for n in HOME_NETS):
+            return False
+    except ValueError:
+        return False
+    host = headers.get("Host", "").lower()
+    try:
+        name = urllib.parse.urlsplit("//" + host).hostname or ""
+    except ValueError:
+        return False
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        if "." in name and not name.endswith((".local", ".lan", ".ts.net")):
+            return False
+    origin = headers.get("Origin")
+    return origin is None or urllib.parse.urlsplit(origin).netloc.lower() == host
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=WEB_DIR, **kw)
@@ -114,6 +144,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # is exactly the mistake to not repeat.
         return ok
 
+    def _home_view(self) -> bool:
+        if router_config.load()["ROUTER_WEB_HOME_VIEW"] != "1":
+            return False
+        if not home_visitor(self.client_address[0], self.headers):
+            return False
+        self._auth_user = "home"
+        return True
+
     def _require_auth(self):
         self.send_response(401)
         self.send_header("WWW-Authenticate", 'Basic realm="lan-inventory"')
@@ -122,7 +160,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     # -- routing -------------------------------------------------------------
     def do_GET(self):
-        if not self._check_auth():
+        if not (self._home_view() or self._check_auth()):
             return self._require_auth()
         if self.path.startswith("/api/read/"):
             return self._api_read(self.path[len("/api/read/"):])
@@ -148,7 +186,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return super().do_HEAD()
 
     def do_POST(self):
-        if not self._check_auth():
+        # Refresh only re-reads the router; every other POST changes something and needs the login.
+        if not ((self.path == "/api/refresh" and self._home_view()) or self._check_auth()):
             return self._require_auth()
         if self.path == "/api/write":
             return self._api_write()

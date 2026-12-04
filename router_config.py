@@ -8,6 +8,9 @@ PING_TARGET/PING_INTERVAL (default 8.8.8.8 / 2 s) drive ping_collect.py; it re-r
 round, so editing router.env retargets the Ping page without a restart.
 
 ROUTER_WEB_USER/ROUTER_WEB_PASS gate the HTTP Basic Auth on the router page and its write API.
+ROUTER_WEB_HOME_VIEW=1 lets home-network and Tailscale visitors view and refresh without a login;
+router writes and the DNS blocking switch still ask for it.
+
 If unset anywhere, they default to user/user -- change this in router.env before exposing the
 page beyond localhost. router_web.py prints a loud warning on startup while the default is live.
 """
@@ -16,6 +19,7 @@ import re
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 KEYS = ("DECO_HOST", "DECO_EMAIL", "DECO_ACCTPW", "ROUTER_WEB_USER", "ROUTER_WEB_PASS",
+        "ROUTER_WEB_HOME_VIEW",
         "PING_TARGET", "PING_INTERVAL", "DECO_WEBPW", "TMP_READ_GAP", "TMP_SPEED_READS", "WEB_READ_GAP", "WEB_NODE_MAP_TTL", "WEB_NODE_PROBES", "PING_DB",
         "HISTORY_DB")
 DEFAULT_WEB_USER = "user"
@@ -49,6 +53,7 @@ def load():
     cfg.setdefault("DECO_HOST", "192.168.2.1")
     cfg.setdefault("ROUTER_WEB_USER", DEFAULT_WEB_USER)
     cfg.setdefault("ROUTER_WEB_PASS", DEFAULT_WEB_PASS)
+    cfg.setdefault("ROUTER_WEB_HOME_VIEW", "0")  # 1 = home network/Tailscale view without a login
     cfg.setdefault("PING_TARGET", "8.8.8.8")
     cfg.setdefault("PING_INTERVAL", "2")
     cfg.setdefault("TMP_READ_GAP", "1")  # seconds between reads in a full TMP snapshot

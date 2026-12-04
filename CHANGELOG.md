@@ -2,6 +2,11 @@
 
 The version is the git tag. Releases before 2.0.0 were never tagged.
 
+## Unreleased
+
+- Optional `ROUTER_WEB_HOME_VIEW=1`: home-network and Tailscale visitors view the pages and run Refresh without a
+  login. Router writes and the DNS blocking switch still ask for it. Off by default.
+
 ## 2.9.0 - 2026-12-03
 
 - **DNS explorer: cache hits.** The Devices table has a "From cache" column (sortable; hover for cached vs fetched
