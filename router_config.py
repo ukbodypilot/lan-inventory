@@ -20,7 +20,7 @@ import re
 ROOT = os.path.dirname(os.path.abspath(__file__))
 KEYS = ("DECO_HOST", "DECO_EMAIL", "DECO_ACCTPW", "ROUTER_WEB_USER", "ROUTER_WEB_PASS",
         "ROUTER_WEB_HOME_VIEW",
-        "PING_TARGET", "PING_INTERVAL", "DECO_WEBPW", "TMP_READ_GAP", "TMP_SPEED_READS", "WEB_READ_GAP", "WEB_NODE_MAP_TTL", "WEB_NODE_PROBES", "PING_DB",
+        "PING_TARGET", "PING_INTERVAL", "DECO_WEBPW", "TMP_READ_GAP", "TMP_SPEED_READS", "WEB_READ_GAP", "WEB_NODE_MAP_TTL", "WEB_NODE_PROBES", "WEB_NODE_RESOURCES", "PING_DB",
         "HISTORY_DB")
 DEFAULT_WEB_USER = "user"
 DEFAULT_WEB_PASS = "user"
@@ -57,6 +57,7 @@ def load():
     cfg.setdefault("PING_TARGET", "8.8.8.8")
     cfg.setdefault("PING_INTERVAL", "2")
     cfg.setdefault("TMP_READ_GAP", "1")  # seconds between reads in a full TMP snapshot
+    cfg.setdefault("WEB_NODE_RESOURCES", "1")  # 0 = don't log in to each satellite for its own CPU/memory/clients
     cfg.setdefault("TMP_SPEED_READS", "1")  # 0 = no node-speed read on the 5-min web runs
     cfg.setdefault("WEB_READ_GAP", "1.5")  # seconds between requests in a web (:80) snapshot
     cfg.setdefault("WEB_NODE_MAP_TTL", "21600")  # seconds before the whole client->node map is rebuilt (one request per node)

@@ -4,6 +4,11 @@ The version is the git tag. Releases before 2.0.0 were never tagged.
 
 ## Unreleased
 
+- **Every Deco's own CPU and memory.** The web snapshot now also logs in to each satellite's own web interface
+  (same password, in parallel) and reads its CPU/memory, work mode, WAN port state and attached clients
+  (`node_resources`; history `node_cpu`/`node_mem` per node). The Deco app and the main unit's pages only show the
+  main unit. Mesh page: CPU and Memory columns with sparklines, CPU on every node card, a warning when a node stays
+  at 90%+ for 15 minutes, and a note listing clients only a satellite reports. `WEB_NODE_RESOURCES=0` turns it off.
 - Optional `ROUTER_WEB_HOME_VIEW=1`: home-network and Tailscale visitors view the pages and run Refresh without a
   login. Router writes and the DNS blocking switch still ask for it. Off by default.
 

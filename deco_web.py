@@ -28,6 +28,7 @@ browser out of the admin page.
   deco_web.py            prints a snapshot summary (reuses the saved session)
 """
 import base64
+import concurrent.futures
 import contextlib
 import hashlib
 import http.cookiejar
@@ -281,8 +282,91 @@ EXTRA_READS = {
 }
 
 
+def _pct(v):
+    """The web API's 0-1 fractions as percentages (an int for CPU, one decimal for memory)."""
+    return round(v * 100, 1) if isinstance(v, (int, float)) and v <= 1 else v
+
+
+def node_local(perf=None, mode=None, internet=None, clients=None):
+    """One node's own view, reshaped (pure; unit-tested). Any part may be None (that read failed)."""
+    out = {}
+    if perf is not None:
+        cpu = _pct(perf.get("cpu_usage"))
+        out["cpu_usage"] = round(cpu) if isinstance(cpu, (int, float)) else cpu
+        out["mem_usage"] = _pct(perf.get("mem_usage"))
+    if mode is not None:
+        out["workmode"] = mode.get("workmode")  # FAP = the main Deco, RE = a satellite
+    if internet is not None:
+        out["wan_link"] = internet.get("link_status")  # plugged / unplugged: the node's own WAN port
+    if clients is not None:
+        out["clients"] = [{"mac": c.get("mac"), "name": c.get("name"), "wire_type": c.get("wire_type"),
+                           "connection_type": c.get("connection_type"), "client_type": c.get("client_type")}
+                          for c in clients if c.get("online", True)]
+    return out
+
+
+def missing_from_main(node_list, main_clients):
+    """Clients a satellite says are attached to it that the main Deco's client list doesn't have (pure; unit-tested).
+    Seen 2026-12-06: a printer on a satellite that the main list never showed."""
+    known = {(c.get("mac") or "").upper() for c in main_clients or []}
+    out = []
+    for n in node_list or []:
+        for c in n.get("clients") or []:
+            if (c.get("mac") or "").upper() not in known:
+                out.append(dict(c, node_mac=n.get("mac")))
+    return out
+
+
+def node_resources(devs, password, master_perf=None, gap=0.5, timeout=8.0):
+    """Each satellite's own view, read from its own web interface (http://<node ip>/, same admin password).
+    The main Deco's pages (and the Deco app) only report the main unit's CPU; every satellite answers for itself:
+    CPU/memory, work mode, its WAN port, and the clients attached to it. Satellite reads are cheap (~0.3 s each,
+    against 3-4 s on the main), one login + logout per node per run. The main unit's CPU comes from the
+    snapshot's own performance read (master_perf), so the main gets no extra request."""
+    def one(d):
+        mac, ip = d.get("mac"), d.get("ip") or d.get("device_ip")
+        entry = {"mac": mac, "ip": ip, "role": d.get("role")}
+        if d.get("role") == "master":
+            entry.update(node_local(perf=master_perf) if master_perf else {})
+            return entry
+        if d.get("group_status") not in (None, "connected") or not ip:
+            entry["error"] = "offline"
+            return entry
+        web, errors, parts = DecoWeb(ip, password, timeout=timeout), {}, {}
+        try:
+            web.login()
+            for key, path, params in (("perf", "admin/network?form=performance", None),
+                                      ("mode", "admin/device?form=mode", None),
+                                      ("internet", "admin/network?form=internet", None),
+                                      ("clients", "admin/client?form=client_list", {"device_mac": "default"})):
+                try:
+                    r = web.read(path, params)
+                    parts[key] = r.get("client_list", []) if key == "clients" else r
+                except DecoWebError as exc:
+                    errors[key] = str(exc)[:160]
+                if gap:
+                    time.sleep(gap)
+        except (DecoWebError, OSError) as exc:
+            errors["login"] = str(exc)[:160]
+        finally:
+            if web._stok:
+                try:
+                    web.logout()
+                except Exception:  # noqa: BLE001 - logout is a courtesy
+                    pass
+        entry.update(node_local(**parts))
+        if errors:
+            entry["error"] = "; ".join(f"{k}: {v}" for k, v in errors.items())
+        return entry
+
+    # satellites are separate boxes: one thread each (a login alone takes ~10 s; 4 in a row added 40 s a run)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(8, len(devs)))) as pool:
+        out = list(pool.map(one, devs))
+    return _ok({"nodes": out})
+
+
 def snapshot(host: str, password: str, gap: float = 1.5, node_ttl: float = 21600, probes: int = 2,
-             extra: bool = False) -> dict:
+             extra: bool = False, node_reads: bool = True) -> dict:
     """Read what the web interface offers and reshape it into the TMP read names the pages and
     router_history already understand (device_list, client_list, client_list_speed,
     wan_lan_status, device_resource_info). Each read is recorded separately, like deco_tmp."""
@@ -390,6 +474,10 @@ def snapshot(host: str, password: str, gap: float = 1.5, node_ttl: float = 21600
                 reads[name] = _err(exc)
             except Exception as exc:  # noqa: BLE001 - a transform that meets an unexpected shape
                 reads[name] = _err(f"{path}: transform: {exc}")
+    if node_reads and (reads.get("device_list") or {}).get("ok"):
+        master_perf = (reads.get("device_resource_info") or {}).get("result", {}).get("raw")
+        reads["node_resources"] = node_resources(reads["device_list"]["result"]["device_list"], password,
+                                                 master_perf=master_perf)
     # each read's time = since the one before (the first includes the login), like deco_tmp's "ms"
     prev = started
     for v in sorted(reads.values(), key=lambda v: v["_at"]):

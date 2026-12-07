@@ -144,6 +144,13 @@ The web (:80) snapshot is paced too: `WEB_READ_GAP` seconds between requests (de
 request per node, so each run re-asks only `WEB_NODE_PROBES` nodes (default 2, rotating: every node about every 15 min, so a roam
 shows up at most that late) and the whole map (`state/deco_web_nodes.json`) is rebuilt every `WEB_NODE_MAP_TTL` s (6 h) or for a new client.
 Only a refused connection counts as port 20001 down; a timeout logs `speed_slow` and changes nothing.
+**Every node's own view.** The main Deco's pages and the Deco app report only the main unit's CPU. Each satellite
+also serves the admin interface at its own IP with the same password, and answers for itself: CPU and memory, work mode
+(`FAP` main / `RE` satellite), its WAN port's link state, and the clients attached to it. Each web snapshot logs in
+to every connected satellite (in parallel, about 10 s in all; the main unit gets no extra request) and stores this as
+`node_resources`; history keeps `node_cpu`/`node_mem` per node MAC. The Mesh page shows CPU and memory for every node
+with 24 h / 7 d sparklines, warns when a node has been at 90% or more for 15 minutes, and lists clients that a
+satellite reports but the main Deco's client list leaves out. `WEB_NODE_RESOURCES=0` turns this off.
 
 **When port 20001 is closed for good.** On an X55, firmware 1.11.1 refused every connection to 20001
 from the moment it installed, through reboots. The web interface is then the only path, and it is a

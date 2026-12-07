@@ -8,6 +8,8 @@ project's 30-day log retention.
 
 metric / key used today:
   gw_cpu, gw_mem_pct            key ""        gateway node only (that's all device_resource_info reports)
+  node_cpu, node_mem            key node MAC  every node's own CPU % / memory %, from node_resources (each
+                                              satellite's own web interface; the main's from its performance read)
   clients_online, nodes_online  key ""
   node_down, node_up            key node MAC  device_list_speed (TMP only; every 5 min), kB/s (unit unconfirmed). Keyed by
                                               MAC, not IP: node IPs reshuffled on a reboot (2026-10-25)
@@ -84,6 +86,13 @@ def rows_from_snapshot(reads, ts):
             rows.append((ts, "gw_cpu", "", d.get("cpu_usage") or 0))
             if d.get("memory_total"):
                 rows.append((ts, "gw_mem_pct", "", round(100.0 * d["memory_usage"] / d["memory_total"], 1)))
+
+    for n in (res("node_resources") or {}).get("nodes") or []:
+        mac = _mac(n.get("mac"))
+        if mac and isinstance(n.get("cpu_usage"), (int, float)):
+            rows.append((ts, "node_cpu", mac, n["cpu_usage"]))
+        if mac and isinstance(n.get("mem_usage"), (int, float)):
+            rows.append((ts, "node_mem", mac, n["mem_usage"]))
 
     clients = (res("client_list") or {}).get("client_list") or []
     online = [c for c in clients if c.get("online")]

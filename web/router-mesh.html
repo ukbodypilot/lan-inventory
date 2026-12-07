@@ -62,7 +62,7 @@
     </div>
     <div class="tree" id="tree"><svg class="edges" id="edges" aria-hidden="true"></svg></div>
     <ul class="narrow" id="narrow" aria-label="Mesh nodes"></ul>
-    <p class="note">Throughput is each node's current rate from <span class="mono">device_list_speed</span>, assumed kB/s (unit still to confirm). Select a node to see its clients.</p>
+    <p class="note">CPU and memory are each node’s own, read from that node’s web interface (the Deco app shows only the main unit’s). Throughput is each node's current rate from <span class="mono">device_list_speed</span>, assumed kB/s (unit still to confirm). Select a node to see its clients.</p>
   </section>
 
   <section class="card" style="margin-top:20px" aria-labelledby="tbl-h">
@@ -71,9 +71,11 @@
         <button type="button" data-s="86400" aria-pressed="true">24h</button><button type="button" data-s="604800">7d</button>
       </div>
     </div>
+    <div id="hot"></div>
+    <p class="note" id="unlisted" hidden></p>
     <div class="tablebox"><table class="data">
       <thead><tr><th>Node</th><th class="hide-sm">Model</th><th class="hide-sm">Firmware</th><th>Backhaul</th>
-        <th class="num">Clients</th><th>Download</th><th class="hide-sm">Upload</th></tr></thead>
+        <th class="num">Clients</th><th>CPU</th><th class="hide-sm">Memory</th><th>Download</th><th class="hide-sm">Upload</th></tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
   </section>
@@ -90,12 +92,22 @@
     if (n.wired) return 'wired';
     return n.bands.map(function (b, i) { return LC.bandLabel(b) + ' ' + n.levels[i] + '/3'; }).join(' · ');
   }
+  // each node's own CPU (node_resources); the main falls back to device_resource_info on older snapshots
+  function cpuOf(n) {
+    if (n.own && n.own.cpu_usage != null) return n.own.cpu_usage;
+    return n.master && model && model.resource ? model.resource.cpu_usage : null;
+  }
+  function memOf(n) {
+    if (n.own && n.own.mem_usage != null) return Math.round(n.own.mem_usage);
+    var r = n.master && model && model.resource;
+    return r && r.memory_total ? Math.round(100 * r.memory_usage / r.memory_total) : null;
+  }
   function edgeClass(n) { return !n.online ? 'off' : n.wired ? 'wired' : n.weak ? 'weak' : 'wless'; }
 
   function card(n, busy) {
     var cls = 'ncard' + (n.master ? ' gw' : !n.online ? ' off' : n.weak ? ' weak' : busy ? ' busy' : '');
     var body = '<b>' + esc(n.name) + '</b><span class="mono">' + esc(n.model + ' v' + n.hw + ' · ' + (n.ip ? LC.shortIp(n.ip) : 'no IP')) + '</span>' +
-      '<div class="lk">' + esc(linkText(n)) + (n.master && model.resource ? ' · CPU ' + model.resource.cpu_usage + '%' : '') + '</div>' +
+      '<div class="lk">' + esc(linkText(n)) + (cpuOf(n) != null ? ' · CPU ' + cpuOf(n) + '%' : '') + '</div>' +
       (n.online ? '<div>' + (n.clients == null ? 'clients: n/a' : n.clients + ' client' + (n.clients === 1 ? '' : 's')) + (busy ? ' <span class="badge acc">busiest</span>' : '') + '</div>' +
         (n.down != null ? '<div class="mono">↓' + esc(LC.fmtRate(n.down)) + ' ↑' + esc(LC.fmtRate(n.up)) + '</div>' : '') : '');
     return '<a class="' + cls + '" data-id="' + esc(n.id) + '" href="router-clients.html?node=' + encodeURIComponent(n.id) +
@@ -181,14 +193,50 @@
         '<td class="hide-sm">' + esc(n.model + ' v' + n.hw) + '</td><td class="hide-sm mono">' + esc(n.fw) + '</td>' +
         '<td>' + (n.weak ? '<span class="badge warn">' + esc(linkText(n)) + '</span>' : !n.online ? '<span class="badge">offline</span>' : esc(linkText(n))) + '</td>' +
         '<td class="num">' + (n.online && n.clients != null ? n.clients : '–') + '</td>' +
+        '<td><div class="sparkcell" data-k="' + esc(n.mac) + '" data-m="node_cpu"><span' + (n.own && n.own.error ? ' title="' + esc(n.own.error) + '"' : '') + '>' +
+          (n.online && cpuOf(n) != null ? cpuOf(n) + '%' : '–') + '</span></div></td>' +
+        '<td class="hide-sm"><div class="sparkcell" data-k="' + esc(n.mac) + '" data-m="node_mem"><span>' + (n.online && memOf(n) != null ? memOf(n) + '%' : '–') + '</span></div>' +
+          (n.own && n.own.wan_link === 'plugged' && !n.master ? '<div class="sub">WAN port plugged in</div>' : '') + '</td>' +
         '<td><div class="sparkcell" data-k="' + esc(n.mac) + '" data-m="node_down"><span>' + (n.online ? esc(LC.fmtRate(n.down)) : '–') + '</span></div></td>' +
         '<td class="hide-sm"><div class="sparkcell" data-k="' + esc(n.mac) + '" data-m="node_up"><span>' + (n.online ? esc(LC.fmtRate(n.up)) : '–') + '</span></div></td></tr>';
     }).join('');
+    $('unlisted').innerHTML = m.unlisted.length ? '<b>Only a satellite lists ' + (m.unlisted.length === 1 ? 'this client' : 'these ' + m.unlisted.length + ' clients') +
+      ':</b> ' + m.unlisted.map(function (c) {
+        return esc((c.name || 'unnamed') + ' (' + c.mac + ', ' + (c.wired ? 'wired' : LC.bandLabel(c.band)) + ', on ' + c.node.name + ')');
+      }).join('; ') + '. The main Deco’s client list (and so the Deco app and the rest of this console) doesn’t show ' +
+      (m.unlisted.length === 1 ? 'it' : 'them') + '.' : '';
+    $('unlisted').hidden = !m.unlisted.length;
     drawSparks();
+    checkHot(m);
+  }
+
+  // Sustained high CPU on any node: the last 15 minutes (three 5-min samples) all at 90% or more.
+  // One reading is not enough: the main unit spikes to 90-100% for a sample a few times a day.
+  function checkHot(m) {
+    LC.history('node_cpu', null, 900, 3).then(function (series) {
+      var hot = m.nodes.filter(function (n) {
+        var s = series[n.mac]; return n.online && s && s.length >= 3 && s.slice(-3).every(function (p) { return p[1] >= 90; });
+      });
+      LC.renderAlerts($('hot'), hot.map(function (n) {
+        return { kind: 'warn', icon: 'warn', title: 'CPU pinned: ' + n.name + ' (' + n.model + ' ' + LC.shortIp(n.ip) + ')',
+          text: 'At 90% or more for the last 15 minutes (now ' + cpuOf(n) + '%). On 2026-12-06 the main unit sat at 99% for over an hour ' +
+            'and a reboot did not clear it; moving the main role to another unit did.' };
+      }), null);
+    }).catch(function () {});
   }
 
   function drawSparks() {
     var pts = range > 86400 ? 84 : 48;
+    ['node_cpu', 'node_mem'].forEach(function (metric) {
+      LC.history(metric, null, range, pts).then(function (series) {
+        Array.prototype.forEach.call(document.querySelectorAll('.sparkcell[data-m="' + metric + '"]'), function (cell) {
+          var s = series[cell.dataset.k]; if (!s || !cell.dataset.k) return;
+          var old = cell.querySelector('svg'); if (old) old.remove();
+          cell.insertAdjacentHTML('afterbegin', LC.spark(s.map(function (p) { return p[1]; }),
+            { color: metric === 'node_cpu' ? 'var(--acc)' : 'var(--mut)', min: 0, max: 100 }));
+        });
+      }).catch(function () {});
+    });
     ['node_down', 'node_up'].forEach(function (metric) {
       LC.history(metric, null, range, pts).then(function (series) {
         Array.prototype.forEach.call(document.querySelectorAll('.sparkcell[data-m="' + metric + '"]'), function (cell) {

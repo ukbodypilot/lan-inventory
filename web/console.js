@@ -96,6 +96,9 @@
     var speeds = {};
     ((res('device_list_speed') || {}).device_list_speed || []).forEach(function (s) { speeds[s.device_id] = s; });
     var resInfo = ((res('device_resource_info') || {}).device_list || [])[0] || null;
+    // every node's own view (deco_web.node_resources): CPU/memory, work mode, WAN port, its attached clients
+    var nres = {};
+    ((res('node_resources') || {}).nodes || []).forEach(function (r) { nres[LC.macColon(r.mac)] = r; });
     var nodes = ((res('device_list') || {}).device_list || []).map(function (n) {
       var raw = n.nickname === 'custom' ? (n.custom_nickname || '') : (n.nickname || '');
       var name = raw ? pretty(LC.text(raw)) : '';
@@ -112,7 +115,8 @@
         online: online, wired: (n.connection_type || []).indexOf('wired') >= 0, wireless: bands.length > 0,
         bands: bands, levels: levels,
         weak: online && bands.length > 0 && Math.min.apply(null, levels) <= 1,
-        inetCheck: n.inet_status || '', down: sp.down_speed, up: sp.up_speed, clients: 0, clientIds: []
+        inetCheck: n.inet_status || '', down: sp.down_speed, up: sp.up_speed, clients: 0, clientIds: [],
+        own: nres[LC.macColon(n.mac)] || null
       };
     });
     var byId = {}; nodes.forEach(function (n) { byId[n.id] = n; });
@@ -160,6 +164,15 @@
       };
     });
     m.online = m.clients.filter(function (c) { return c.online; });
+    // clients a satellite says are attached to it that the main Deco's list doesn't have
+    var known = {}; m.clients.forEach(function (c) { known[c.mac] = 1; });
+    m.unlisted = [];
+    nodes.forEach(function (n) {
+      ((n.own || {}).clients || []).forEach(function (c) {
+        var mac = LC.macColon(c.mac);
+        if (!known[mac]) m.unlisted.push({ mac: mac, name: LC.text(c.name) || '', node: n, wired: c.wire_type === 'wired', band: c.connection_type });
+      });
+    });
     return m;
   };
 
