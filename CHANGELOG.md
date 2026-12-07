@@ -13,6 +13,9 @@ The version is the git tag. Releases before 2.0.0 were never tagged.
   sessions, services and domains linked to the DNS page. Category lists (AdGuard's services catalogue, HaGeZi
   NSFW / Gambling mini / DoH-VPN-Proxy) download daily from the DNS pull into `state/watch/lists/`; nothing is
   blocked. An app's quiet background check-ins (1-2 names per 10 minutes) are not counted as active time.
+- **Activity email alert:** a device reaching an adult / P2P / VPN service for the first time in 30 days sends one
+  email (email only; `ACTIVITY_ALERT_CATS` in `router.env`). Checked after every DNS pull; the first run learns
+  silently. `ACTIVITY_EXCLUDE` leaves devices out of the page, the API and the alerts.
 
 - **Mesh map follows the wiring.** A wired satellite is now placed from the Decos' own port tables (which port each
   Deco sees the others on) instead of the parent the Deco reports, which can put a wired unit under a sibling on the

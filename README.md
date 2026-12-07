@@ -253,6 +253,12 @@ embed other companies' SDKs. Time of day is available for the last 14 days (raw 
 from the daily totals. Finished days are cached in `state/watch/days/`. `ACTIVITY_EXCLUDE=<mac>,<mac>` in
 `router.env` leaves devices out of the page and the API entirely.
 
+- **Email alert:** when a device reaches an adult, P2P or VPN service it has not reached in 30 days, one email
+  (batched per DNS pull, retried until delivered) names the device, service, name looked up and time, with a link
+  to it on the Activity page. Email only, never the voice channel. The first run only learns what devices already
+  use. `ACTIVITY_ALERT_CATS=adult,p2p,vpn` in `router.env` picks the categories (empty = off); threat-list hits
+  keep their own alert. State: `state/watch/alerts.json`; `concern_alert` events in the `dns` log stream.
+
 ## Logs
 
 `logs.html` (top bar → Logs) shows what happened, newest first, with a full record behind each line.

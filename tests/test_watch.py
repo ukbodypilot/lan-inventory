@@ -136,6 +136,43 @@ class WatchTest(unittest.TestCase):
             self.assertEqual([d["mac"] for d in r["devices"]], [B])
             self.assertEqual(watch.report(1, mac=A, now=base + 3600, usage=usage, exclude=[A])["devices"], [])
 
+    def test_alerts_seed_silently_then_mail_new_hits_once(self):
+        st = da.Store(da.WORK, da.DISK)
+        add = lambda t, q, mac: st.add(da.compact(rec(t, "10.20.30.40", q), "main"), mac, set(), T0)  # noqa: E731
+        add(T0 - 3600, "www.adultsite.example", A)            # already in use before the first run
+        st.save(T0, force_flush=True)
+        mails = []
+        send = lambda s, b: mails.append((s, b)) or True  # noqa: E731
+        kw = dict(send=send, names={A: "Tablet A", B: "Phone B"}, cats=["adult", "vpn"], exclude=[])
+        r = watch.check_alerts(now=T0 + 10, **kw)
+        self.assertTrue(r["seeded"])
+        self.assertEqual(mails, [])
+        add(T0 + 100, "img.adultsite.example", A)              # same device + service: not new
+        add(T0 + 110, "api.vpnco.example", B)                  # new for B
+        add(T0 + 120, "v1.clipcdn.example", B)                 # social: not an alert category
+        st.save(T0 + 130)
+        r = watch.check_alerts(now=T0 + 200, **kw)
+        self.assertEqual((r["new"], r["sent"]), (1, 1))
+        self.assertIn("Phone B", mails[0][0])
+        self.assertIn("vpnco.example", mails[0][1])
+        self.assertIn("02:00:00:00:00:0b", mails[0][1])
+        r = watch.check_alerts(now=T0 + 300, **kw)             # re-read overlap: no repeat
+        self.assertEqual(r["new"], 0)
+        self.assertEqual(len(mails), 1)
+
+    def test_alert_retries_until_delivered_and_skips_excluded(self):
+        watch.check_alerts(now=T0, send=lambda s, b: True, names={}, cats=["adult"], exclude=[])
+        st = da.Store(da.WORK, da.DISK)
+        st.add(da.compact(rec(T0 + 50, "10.20.30.40", "www.adultsite.example"), "main"), A, set(), T0)
+        st.add(da.compact(rec(T0 + 60, "10.20.30.41", "www.adultsite.example"), "main"), B, set(), T0)
+        st.save(T0 + 70)
+        r = watch.check_alerts(now=T0 + 100, send=lambda s, b: False, names={}, cats=["adult"], exclude=[B])
+        self.assertEqual((r["new"], r["sent"]), (1, 0))
+        mails = []
+        r = watch.check_alerts(now=T0 + 200, send=lambda s, b: mails.append(b) or True, names={}, cats=["adult"], exclude=[B])
+        self.assertEqual(r["sent"], 1)
+        self.assertNotIn("02:00:00:00:00:0b", mails[0])
+
     def test_dark_flag_needs_hours_without_lookups(self):
         base = self._store()
         h0 = base // 3600 * 3600

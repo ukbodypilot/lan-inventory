@@ -880,4 +880,9 @@ if __name__ == "__main__":
             watch.prune_cache()
         except Exception as exc:  # noqa: BLE001
             print("dns: category list refresh failed: %s" % exc)
+        try:   # ...and its email for a device reaching an adult / P2P / VPN service it hasn't used in 30 days
+            import watch
+            watch.check_alerts()
+        except Exception as exc:  # noqa: BLE001
+            print("dns: activity alert check failed: %s" % exc)
         sys.exit(rc)

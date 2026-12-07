@@ -578,6 +578,134 @@ def _inventory():
     return {d["mac"].lower(): d for d in data.get("devices", []) if d.get("mac")}
 
 
+# ---------------------------------------------------------------------------------------------- alerts
+ALERT_STATE = "alerts.json"
+ALERT_NEW_DAYS = 30            # a service counts as new for a device it hasn't reached in this many days
+ALERT_OVERLAP = 1800           # re-read this far back each run (lookups are attributed up to 30 min late)
+ALERT_DEFAULT_CATS = "adult,p2p,vpn"   # threat-list hits already have their own alert in dns_activity.py
+ALERT_MAX_TRIES = 5
+
+
+def alert_cats():
+    import router_config
+    raw = router_config.load().get("ACTIVITY_ALERT_CATS")
+    raw = ALERT_DEFAULT_CATS if raw is None else raw
+    return [c.strip() for c in raw.split(",") if c.strip() in CAT_IDS]
+
+
+def _key(mac, cat, svc):
+    return "%s|%s|%s" % (mac, cat, svc)
+
+
+def check_alerts(now=None, send=None, names=None, cats=None, exclude=None):
+    """Email when a device reaches a service in an alert category (default adult, P2P, VPN) that it hasn't reached in
+    ALERT_NEW_DAYS days. Email only: a voice announcement of these would be heard by the whole house.
+    The first run only learns what devices already use (the last RAW_KEEP_DAYS days) and sends nothing.
+    State in state/watch/alerts.json: seen {mac|cat|service: last time}, pending [hits not yet delivered], cursor."""
+    now = now or time.time()
+    cats = set(alert_cats() if cats is None else cats)
+    skip = excluded() if exclude is None else set(exclude)
+    path = os.path.join(STATE, ALERT_STATE)
+    st = jload(path, None)
+    seeding = st is None
+    if seeding:
+        st = {"v": 1, "seen": {}, "pending": [], "cursor": now - da.RAW_KEEP_DAYS * 86400}
+    if not cats:
+        st["cursor"] = now
+        jsave(path, st)
+        return {"new": 0, "sent": 0, "seeded": seeding}
+    idx, _ver = index()
+    since = st["cursor"] - ALERT_OVERLAP
+    lo = int(since * 1e9)
+    newest = st["cursor"]
+    fresh = []
+    d0 = datetime.date.fromisoformat(da.local_day(since))
+    d1 = datetime.date.fromisoformat(da.local_day(now))
+    cls_cache = {}
+    d = d0
+    while d <= d1:
+        for c in de._raw_lines(d.isoformat()):
+            m = c.get("m")
+            if not m or m in skip or c["t"] < lo:
+                continue
+            q = c.get("q") or ""
+            hit = cls_cache.get(q, 0)
+            if hit == 0:
+                hit = cls_cache[q] = classify(q, idx)
+            if not hit or hit[0] not in cats:
+                continue
+            t = c["t"] / 1e9
+            newest = max(newest, t)
+            k = _key(m, hit[0], hit[1])
+            last = st["seen"].get(k)
+            if last is None or t - last > ALERT_NEW_DAYS * 86400:
+                if not seeding and not any(p["k"] == k for p in st["pending"]):
+                    fresh.append({"k": k, "mac": m, "cat": hit[0], "svc": hit[1], "q": q, "t": t,
+                                  "blocked": bool(c.get("b")), "tries": 0})
+            if last is None or t > last:
+                st["seen"][k] = t
+        d += datetime.timedelta(days=1)
+    st["cursor"] = max(st["cursor"], min(newest, now)) if not seeding else now
+    cut = now - (ALERT_NEW_DAYS + 5) * 86400
+    st["seen"] = {k: v for k, v in st["seen"].items() if v >= cut}
+    st["pending"] = [p for p in st["pending"] if p["tries"] < ALERT_MAX_TRIES] + fresh
+    sent = 0
+    if st["pending"]:
+        ok = _send_alert(st["pending"], names, send)
+        for p in st["pending"]:
+            p["tries"] += 1
+        if ok:
+            sent = len(st["pending"])
+            st["pending"] = []
+        da.log("concern_alert", count=len(fresh), pending=len(st["pending"]), sent=sent, delivered=ok)
+    jsave(path, st)
+    return {"new": len(fresh), "sent": sent, "seeded": seeding}
+
+
+def _send_alert(hits, names=None, send=None):
+    if names is None:
+        names = {m: i.get("name") or m for m, i in de.device_info().items()}
+    url = os.environ.get("ALERT_URL")
+    if not url:
+        try:
+            import netinfo
+            url = "http://%s:%s/" % (netinfo.ip(), os.environ.get("LAN_PORT", "8480"))
+        except Exception:  # noqa: BLE001
+            url = ""
+    label = {c[0]: c[1] for c in CATEGORIES}
+    hits = sorted(hits, key=lambda p: (PRIORITY[p["cat"]], p["t"]))
+    lines = []
+    for p in hits:
+        lines.append("%s  %s (%s)\n  %s: %s  (looked up %s%s)\n  %s" % (
+            time.strftime("%a %b %d %H:%M", time.localtime(p["t"])), names.get(p["mac"], p["mac"]), p["mac"],
+            label.get(p["cat"], p["cat"]), p["svc"], p["q"], ", blocked" if p["blocked"] else "",
+            url + "activity.html?days=1&mac=" + p["mac"] if url else ""))
+    devs = []
+    for p in hits:
+        n = names.get(p["mac"], p["mac"])
+        if n not in devs:
+            devs.append(n)
+    cats = []
+    for p in hits:
+        if label[p["cat"]] not in cats:
+            cats.append(label[p["cat"]])
+    subject = "Activity alert: %s – %s" % (", ".join(devs[:2]) + (" +%d" % (len(devs) - 2) if len(devs) > 2 else ""),
+                                          ", ".join(cats))
+    body = ("A device reached a service in a category you asked to hear about, for the first time in %d days.\n\n"
+            % ALERT_NEW_DAYS + "\n\n".join(lines) +
+            "\n\nA lookup shows the device reached the service (an ad, a link preview or an app's code can do that too), "
+            "not who was using it. One alert per device and service until it goes %d days unused. "
+            "Categories: ACTIVITY_ALERT_CATS in router.env." % ALERT_NEW_DAYS)
+    try:
+        if send is None:
+            import notify
+            send = notify.send_email
+        return send(subject, body) is not False
+    except Exception as exc:  # noqa: BLE001  never break the DNS pull
+        print("activity alert: %s: %s" % (type(exc).__name__, str(exc)[:200]))
+        return False
+
+
 def list_status():
     st = jload(os.path.join(LISTS, "status.json"), {}) or {}
     return {k: {"ok": v.get("ok"), "at": v.get("at"), "n": v.get("n"), "error": v.get("error")} for k, v in st.items()}
