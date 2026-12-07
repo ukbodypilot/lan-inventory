@@ -202,7 +202,7 @@
     }).join('');
     $('unlisted').innerHTML = m.unlisted.length ? '<b>Only a satellite lists ' + (m.unlisted.length === 1 ? 'this client' : 'these ' + m.unlisted.length + ' clients') +
       ':</b> ' + m.unlisted.map(function (c) {
-        return esc((c.name || 'unnamed') + ' (' + c.mac + ', ' + (c.wired ? 'wired' : LC.bandLabel(c.band)) + ', on ' + c.node.name + ')');
+        return esc((c.name || 'unnamed') + ' (' + c.mac + ', ' + (c.wired ? 'wired' : /^band/.test(c.band || '') ? LC.bandLabel(c.band) : 'link type not reported') + ', on ' + c.node.name + ')');
       }).join('; ') + '. The main Deco’s client list (and so the Deco app and the rest of this console) doesn’t show ' +
       (m.unlisted.length === 1 ? 'it' : 'them') + '.' : '';
     $('unlisted').hidden = !m.unlisted.length;
