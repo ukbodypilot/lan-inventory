@@ -102,12 +102,20 @@
     var r = n.master && model && model.resource;
     return r && r.memory_total ? Math.round(100 * r.memory_usage / r.memory_total) : null;
   }
+  // LC.wiredParents moved a wired node to where the switches put it; say what the Deco itself reports
+  var REPORTED_WHY = 'Placed from the Decos\u2019 own port tables (which port each Deco sees the others on), not from the parent ' +
+    'the Deco reports: the Deco and its app pick parents from mesh messages and can put a wired unit under a sibling.';
+  function reportedText(n) {
+    var p = n.reportedParent && model && model.nodeById[n.reportedParent];
+    return p ? 'Deco app shows it under ' + p.name : '';
+  }
   function edgeClass(n) { return !n.online ? 'off' : n.wired ? 'wired' : n.weak ? 'weak' : 'wless'; }
 
   function card(n, busy) {
     var cls = 'ncard' + (n.master ? ' gw' : !n.online ? ' off' : n.weak ? ' weak' : busy ? ' busy' : '');
     var body = '<b>' + esc(n.name) + '</b><span class="mono">' + esc(n.model + ' v' + n.hw + ' · ' + (n.ip ? LC.shortIp(n.ip) : 'no IP')) + '</span>' +
       '<div class="lk">' + esc(linkText(n)) + (cpuOf(n) != null ? ' · CPU ' + cpuOf(n) + '%' : '') + '</div>' +
+      (reportedText(n) ? '<div class="small" title="' + esc(REPORTED_WHY) + '">' + esc(reportedText(n)) + '</div>' : '') +
       (n.online ? '<div>' + (n.clients == null ? 'clients: n/a' : n.clients + ' client' + (n.clients === 1 ? '' : 's')) + (busy ? ' <span class="badge acc">busiest</span>' : '') + '</div>' +
         (n.down != null ? '<div class="mono">↓' + esc(LC.fmtRate(n.down)) + ' ↑' + esc(LC.fmtRate(n.up)) + '</div>' : '') : '');
     return '<a class="' + cls + '" data-id="' + esc(n.id) + '" href="router-clients.html?node=' + encodeURIComponent(n.id) +
@@ -189,6 +197,7 @@
     $('rows').innerHTML = order.map(function (n) {
       return '<tr><td><a class="rowbtn" href="router-clients.html?node=' + encodeURIComponent(n.id) + '">' + esc(n.name) + '</a>' +
         '<div class="sub mono">' + esc(n.ip || 'no IP') + (n.master ? ' · gateway' : '') + '</div>' +
+        (reportedText(n) ? '<div class="sub" title="' + esc(REPORTED_WHY) + '">' + esc(reportedText(n)) + '</div>' : '') +
         (n.online && n.inetCheck && n.inetCheck !== 'online' ? '<div class="sub" title="The node\'s own internet check (inet_status). The node is in the mesh and serving clients; the Deco app shows it online.">internet check: ' + esc(n.inetCheck) + '</div>' : '') + '</td>' +
         '<td class="hide-sm">' + esc(n.model + ' v' + n.hw) + '</td><td class="hide-sm mono">' + esc(n.fw) + '</td>' +
         '<td>' + (n.weak ? '<span class="badge warn">' + esc(linkText(n)) + '</span>' : !n.online ? '<span class="badge">offline</span>' : esc(linkText(n))) + '</td>' +

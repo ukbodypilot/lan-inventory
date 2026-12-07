@@ -4,6 +4,10 @@ The version is the git tag. Releases before 2.0.0 were never tagged.
 
 ## Unreleased
 
+- **Mesh map follows the wiring.** A wired satellite is now placed from the Decos' own port tables (which port each
+  Deco sees the others on) instead of the parent the Deco reports, which can put a wired unit under a sibling on the
+  same switch (and kept doing so through a reboot). Where the two differ, the card and table say "Deco app shows it
+  under …". Wireless links keep the Deco's answer.
 - **Every Deco's own CPU and memory.** The web snapshot now also logs in to each satellite's own web interface
   (same password, in parallel) and reads its CPU/memory, work mode, WAN port state and attached clients
   (`node_resources`; history `node_cpu`/`node_mem` per node). The Deco app and the main unit's pages only show the

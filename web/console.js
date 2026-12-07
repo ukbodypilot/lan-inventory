@@ -120,6 +120,7 @@
       };
     });
     var byId = {}; nodes.forEach(function (n) { byId[n.id] = n; });
+    LC.wiredParents(nodes);
     nodes.forEach(function (n) {
       if (n.parent && !byId[n.parent]) n.parent = null;
       var depth = 0, p = n.parent, guard = 0;
@@ -174,6 +175,43 @@
       });
     });
     return m;
+  };
+
+  // Where a wired satellite really hangs, from the switches' point of view rather than the Deco's own "previous".
+  // The Deco picks a parent from its mesh messages, and on one switched LAN every satellite hears every other:
+  // on 2026-12-06 it put a unit under a sibling although both were wired to the same switch, and kept doing so
+  // through a reboot. Each node's wired_port_list says which port it sees each MAC on. Its uplink is the port it
+  // sees the main unit on; node A is really behind node B only if B sees A on one of B's OTHER (LAN) ports.
+  // Wired satellites behind no other Deco hang off the main unit. Wireless links keep the Deco's own answer.
+  LC.wiredParents = function (nodes) {
+    var master = nodes.filter(function (n) { return n.master; })[0];
+    if (!master) return;
+    var mmac = (master.raw.mac || '').toUpperCase();
+    var info = {};
+    nodes.forEach(function (n) {
+      var ports = {}, list = n.raw.wired_port_list || [];
+      list.forEach(function (w) { ports[(w.mac || '').toUpperCase()] = String(w.port); });
+      info[n.id] = { ports: ports, uplink: ports[mmac], known: list.length > 0 };
+    });
+    nodes.forEach(function (n) {
+      if (n.master || !n.wired || !info[n.id].known || info[n.id].uplink == null) return;
+      var me = (n.raw.mac || '').toUpperCase();
+      // candidates: Decos that see this one on a LAN port; the nearest is the one with the fewest MACs on that port
+      var best = null, bestCount = Infinity;
+      nodes.forEach(function (b) {
+        var ib = info[b.id];
+        if (b === n || b.master || !ib.known || ib.uplink == null) return;
+        var p = ib.ports[me];
+        if (p == null || p === ib.uplink) return;
+        var count = Object.keys(ib.ports).filter(function (k) { return ib.ports[k] === p; }).length;
+        if (count < bestCount) { best = b; bestCount = count; }
+      });
+      var inferred = best ? best.id : master.id;
+      if (inferred !== (n.parent || master.id)) {
+        n.reportedParent = n.parent || master.id;
+        n.parent = inferred;
+      }
+    });
   };
 
   // Attention items shared by the overview and the mesh page.
