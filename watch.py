@@ -396,13 +396,23 @@ def _fmt_mins(m):
     return "%dh %02dm" % (m // 60, m % 60) if m >= 60 else "%d min" % m
 
 
-def report(days=1, mac=None, now=None, usage=None, info=None):
+def excluded():
+    """MACs left out of the Activity page entirely: ACTIVITY_EXCLUDE=<mac>,<mac> in router.env."""
+    import router_config
+    raw = router_config.load().get("ACTIVITY_EXCLUDE") or ""
+    return {m.strip().lower().replace("-", ":") for m in raw.split(",") if m.strip()}
+
+
+def report(days=1, mac=None, now=None, usage=None, info=None, exclude=None):
     """Every device with data or lookups in the last `days` days (1..30). With mac: that device only, plus hourly
     data, active time per hour of day and per day, sessions and every categorised domain."""
     import router_history
     now = int(now or time.time())
     days = max(1, min(int(days), MAX_DAYS))
     since = now - days * 86400
+    skip = excluded() if exclude is None else set(exclude)
+    if mac and mac in skip:
+        mac = "-"          # an excluded device is never reported, not even when asked for by MAC
     idx, ver = index()
     thr = de.threat_ids()
     info = de.device_info() if info is None else info
@@ -434,7 +444,7 @@ def report(days=1, mac=None, now=None, usage=None, info=None):
             return t + SLOT > since and t <= now
 
         for m, rows in s["tot"].items():
-            if mac and m != mac:
+            if (mac and m != mac) or m in skip:
                 continue
             o = dev(m)
             for slot, n in rows:
@@ -444,7 +454,7 @@ def report(days=1, mac=None, now=None, usage=None, info=None):
                         h = (start + slot * SLOT) // 3600 * 3600
                         o["qh"][h] = o["qh"].get(h, 0) + n
         for m, rows in s["ev"].items():
-            if mac and m != mac:
+            if (mac and m != mac) or m in skip:
                 continue
             o = dev(m)
             for slot, cat, svc, reg, n, b, names in rows:
@@ -473,6 +483,8 @@ def report(days=1, mac=None, now=None, usage=None, info=None):
     use = (usage or router_history.usage)(days * 86400 + 3600, 3600, mac, now=now)   # hourly, regrouped below
     if mac:
         use = {mac: use.get(mac, [])}
+    for m in skip:
+        use.pop(m, None)
     tz = -time.altzone if time.localtime(now).tm_isdst > 0 else -time.timezone
     out_devs = []
     for m in set(devs) | set(use):
@@ -531,7 +543,7 @@ def report(days=1, mac=None, now=None, usage=None, info=None):
     res = {"range": {"since": since, "until": now, "days": days, "bucket": bucket,
                      "timed_from": timed_from, "raw_keep_days": da.RAW_KEEP_DAYS},
            "categories": [{"id": c[0], "label": c[1], "level": c[2], "desc": c[3]} for c in CATEGORIES],
-           "devices": out_devs, "unit_bytes": router_history.SPEED_UNIT_BYTES, "lists": list_status(), "slot": SLOT}
+           "devices": out_devs, "excluded": len(skip), "unit_bytes": router_history.SPEED_UNIT_BYTES, "lists": list_status(), "slot": SLOT}
     if detail:
         res["hourly"] = [[r[0], r[1], r[2]] for r in use.get(mac, []) if r[0] + 3600 > since]
         o = devs.get(mac) or {"qh": {}}

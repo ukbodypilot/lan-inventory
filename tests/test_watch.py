@@ -126,6 +126,16 @@ class WatchTest(unittest.TestCase):
             self.assertEqual(len(d["devices"][0]["cats"]["social"]["sessions"]), 1)
             self.assertTrue(os.listdir(os.path.join(watch.STATE, "days")))   # finished days are cached
 
+    def test_excluded_device_never_reported(self):
+        base = self._store()
+        usage = lambda since, bucket, key=None, now=None: {A: [[base // 3600 * 3600, 5e6, 1e6, 3600]]}  # noqa: E731
+        with mock.patch.object(watch.de, "device_info", return_value={}), \
+                mock.patch.object(watch.de, "threat_ids", return_value=set()), \
+                mock.patch.object(watch, "_inventory", return_value={}):
+            r = watch.report(1, now=base + 3600, usage=usage, exclude=[A])
+            self.assertEqual([d["mac"] for d in r["devices"]], [B])
+            self.assertEqual(watch.report(1, mac=A, now=base + 3600, usage=usage, exclude=[A])["devices"], [])
+
     def test_dark_flag_needs_hours_without_lookups(self):
         base = self._store()
         h0 = base // 3600 * 3600

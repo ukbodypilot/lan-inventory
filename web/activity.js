@@ -372,7 +372,8 @@
       '<p><b>What it cannot see.</b> Lookups that skip AdGuard Home: the Deco\'s second DNS server (9.9.9.9), encrypted DNS, iCloud Private Relay (Safari) and VPNs. ' +
       '"Data without lookups" points at devices doing that. Data moved is estimated from the Deco\'s speed readings every 5 minutes (unit assumed kB/s, unconfirmed).</p>' +
       '<p>Time of day is kept for the last ' + j.range.raw_keep_days + ' days' + (timed ? ' (from ' + esc(timed) + ')' : '') +
-      '; older days count lookups only. Category lists: ' + esc(lists) + '. Refreshed daily.</p>';
+      '; older days count lookups only. Category lists: ' + esc(lists) + '. Refreshed daily.</p>' +
+      (j.excluded ? '<p>' + j.excluded + ' device address' + (j.excluded > 1 ? 'es are' : ' is') + ' left out on purpose (ACTIVITY_EXCLUDE in router.env).</p>' : '');
   }
 
   // ------------------------------------------------------------------ controls

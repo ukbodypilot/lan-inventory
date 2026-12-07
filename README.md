@@ -250,7 +250,8 @@ most concerning first. `watch.py` serves it (`GET /api/activity?days=&mac=`; `py
 
 A lookup shows a device reached a service. It does not show who was using the device or what they saw, and apps
 embed other companies' SDKs. Time of day is available for the last 14 days (raw lookups); older days are counted
-from the daily totals. Finished days are cached in `state/watch/days/`.
+from the daily totals. Finished days are cached in `state/watch/days/`. `ACTIVITY_EXCLUDE=<mac>,<mac>` in
+`router.env` leaves devices out of the page and the API entirely.
 
 ## Logs
 
