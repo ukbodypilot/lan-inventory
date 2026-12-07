@@ -873,4 +873,11 @@ if __name__ == "__main__":
     elif len(sys.argv) > 2 and sys.argv[1] == "device":
         print(json.dumps(device(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 7), indent=1))
     else:
-        sys.exit(pull())
+        rc = pull()
+        try:   # the Activity page's category lists (watch.py): a download at most once a day, never fails the pull
+            import watch
+            watch.refresh_lists()
+            watch.prune_cache()
+        except Exception as exc:  # noqa: BLE001
+            print("dns: category list refresh failed: %s" % exc)
+        sys.exit(rc)

@@ -227,6 +227,31 @@ Devices that send DNS to the router, or to a DNS server of their own, are never 
 lookups gets a soft "none seen" note. `fetch_data.sh` downloads the Public Suffix List to group names by
 registrable domain (a small built-in fallback is used without it).
 
+## Activity
+
+`activity.html` (top bar) answers "which devices have been doing what": for the last 24 hours, 7, 14 or 30 days,
+every device's data moved (from the per-client speed history) next to the kinds of services it looked up, sorted
+most concerning first. `watch.py` serves it (`GET /api/activity?days=&mac=`; `python3 watch.py report 7` prints it).
+
+- **Categories:** threat lists, adult, P2P / torrents, VPN · proxy · Tor (concerns); gambling, dating; social
+  media, messaging (people); video & music, gaming; and Private Relay · encrypted DNS (a visibility note).
+  Named services (TikTok, Instagram...) come from AdGuard Home's own blocked-services catalogue; adult, gambling and
+  VPN/proxy/DoH from HaGeZi's domain-only lists; P2P from a short built-in list plus tracker/DHT name patterns.
+  The lists are downloaded into `state/watch/lists/` once a day by the DNS pull (`python3 watch.py refresh
+  --force` by hand). Nothing is blocked: lookups that already happened are only labelled.
+- **Active time** counts 10-minute slots in which the device looked up at least 3 different names in a category.
+  Background check-ins (one or two names) are shown dimmed as "lookups" only. For the concern categories, one
+  lookup counts.
+- **Flags:** first seen in the range, not labelled / not in the inventory, private (randomised) MAC, late-night
+  use (00:00-05:00), heavy upload, and *data without lookups*: 3+ hours that moved 20 MB+ with no lookup through
+  AdGuard, which points at its own or encrypted DNS, a VPN or the router's second DNS server.
+- **Device drawer:** data per hour with the no-lookup hours marked, active minutes by hour of day, sessions,
+  services and domains (each opens its lookups on the DNS page).
+
+A lookup shows a device reached a service. It does not show who was using the device or what they saw, and apps
+embed other companies' SDKs. Time of day is available for the last 14 days (raw lookups); older days are counted
+from the daily totals. Finished days are cached in `state/watch/days/`.
+
 ## Logs
 
 `logs.html` (top bar → Logs) shows what happened, newest first, with a full record behind each line.
@@ -305,7 +330,9 @@ see `deco_tmp.py`'s module docstring.
 [nmap](https://nmap.org), [arp-scan](https://github.com/royhills/arp-scan), [scapy](https://scapy.net),
 [python-kasa](https://github.com/python-kasa/python-kasa), [tinytuya](https://github.com/jasonacox/tinytuya),
 Wireshark's manufacturer database, and the Fingerbank/PacketFence open DHCP fingerprint data (ODbL).
-Reference data is downloaded by `fetch_data.sh`, not bundled.
+Reference data is downloaded by `fetch_data.sh`, not bundled. The Activity page's category lists are downloaded
+at run time, not bundled: [HaGeZi DNS blocklists](https://github.com/hagezi/dns-blocklists) (NSFW, Gambling mini,
+DoH/VPN/Proxy bypass) and AdGuard Home's blocked-services catalogue, read from your own AdGuard Home.
 
 The router side stands on two projects' protocol work. No code from either is copied here; the clients are
 reimplementations from their descriptions:

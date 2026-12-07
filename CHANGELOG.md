@@ -4,6 +4,16 @@ The version is the git tag. Releases before 2.0.0 were never tagged.
 
 ## Unreleased
 
+- **Activity page** (`activity.html`, new top-bar section; `watch.py`, `GET /api/activity?days=&mac=`). For the last
+  24 h / 7 / 14 / 30 days: every device's data moved beside what kinds of services it reached (social media,
+  messaging, adult, P2P/torrents, VPN/proxy/Tor, gambling, dating, video & music, gaming, threat lists, and
+  Private Relay / encrypted DNS), with active time, late-night use and flags for new, unlabelled, private-MAC and
+  heavy-upload devices, plus "data without lookups" (hours that moved data while asking AdGuard nothing).
+  Clickable tiles and category chips filter; a device opens data per hour, active minutes by hour of day,
+  sessions, services and domains linked to the DNS page. Category lists (AdGuard's services catalogue, HaGeZi
+  NSFW / Gambling mini / DoH-VPN-Proxy) download daily from the DNS pull into `state/watch/lists/`; nothing is
+  blocked. An app's quiet background check-ins (1-2 names per 10 minutes) are not counted as active time.
+
 - **Mesh map follows the wiring.** A wired satellite is now placed from the Decos' own port tables (which port each
   Deco sees the others on) instead of the parent the Deco reports, which can put a wired unit under a sibling on the
   same switch (and kept doing so through a reboot). Where the two differ, the card and table say "Deco app shows it

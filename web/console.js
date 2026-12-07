@@ -387,7 +387,7 @@
 
   // ---------------------------------------------------------------- chrome
   var LOGO = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5v4M12 11.5l-5.5 5.5M12 11.5l5.5 5.5"/></svg>';
-  var SECTIONS = [['devices', 'index.html', 'Devices'], ['router', 'router.html', 'Router'], ['dns', 'dns.html', 'DNS'], ['ping', 'ping.html', 'Ping'], ['logs', 'logs.html', 'Logs']];
+  var SECTIONS = [['devices', 'index.html', 'Devices'], ['router', 'router.html', 'Router'], ['dns', 'dns.html', 'DNS'], ['activity', 'activity.html', 'Activity'], ['ping', 'ping.html', 'Ping'], ['logs', 'logs.html', 'Logs']];
   var ROUTER_PAGES = [['overview', 'router.html', 'Overview'], ['mesh', 'router-mesh.html', 'Mesh'],
                       ['clients', 'router-clients.html', 'Clients'], ['settings', 'router-settings.html', 'Settings']];
 

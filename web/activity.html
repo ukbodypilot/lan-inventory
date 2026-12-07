@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Activity · LAN Console</title>
+<link rel="stylesheet" href="rig.css"><link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="nav.css">
+<link rel="stylesheet" href="console.css">
+<style>
+  [hidden] { display: none !important; }
+  /* category level = colour: concern red, watch amber, people petrol, info grey, hidden steel-blue. Data moved = the data colours. */
+  :root { --lv-concern: var(--red); --lv-watch: var(--amber); --lv-people: #9d8cf2; --lv-info: var(--mut); --lv-hidden: var(--c-wired);
+          --dn: var(--c-5g); --up: var(--c-wired); }
+  .intro { margin: -4px 0 14px; color: var(--mut); font-size: 14px; max-width: 980px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 12px; }
+  .toolbar input[type=search] { flex: 1 1 220px; min-width: 0; min-height: 36px; }
+  .toolbar .end { margin-left: auto; }
+  .tiles .tile { flex-basis: 140px; }
+  .tiles .tile .v { font-family: var(--font-mono); font-size: 22px; }
+  .tile.bad .v { color: var(--red); } .tile.warn .v { color: var(--amber-text); }
+  .tile { cursor: pointer; } .tile[aria-pressed=true] { border-color: var(--t-accent); box-shadow: inset 0 0 0 1px var(--t-accent); }
+
+  /* category legend / filter */
+  .cats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .cat { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line);
+         background: var(--card); color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; }
+  .cat i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+  .cat b { font-family: var(--font-mono); font-weight: 600; color: var(--mut); }
+  .cat[aria-pressed=true] { border-color: var(--c); background: color-mix(in srgb, var(--c) 16%, var(--card)); }
+  .cat.zero { opacity: .45; }
+
+  /* table */
+  table.data td { padding: 8px 10px; vertical-align: top; }
+  table.data th[data-k] { cursor: pointer; user-select: none; white-space: nowrap; }
+  table.data th[aria-sort=descending]::after { content: ' ▾'; } table.data th[aria-sort=ascending]::after { content: ' ▴'; }
+  table.data tbody tr.rw { cursor: pointer; }
+  table.data tbody tr.rw:hover td { background: var(--soft); }
+  table.data tbody tr.open td { background: var(--acc-soft); }
+  td.name { min-width: 180px; max-width: 280px; }
+  td.name .n { display: flex; align-items: center; gap: 6px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  td.name small { display: block; color: var(--mut); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .led { width: 8px; height: 8px; border-radius: 50%; background: var(--unlit); flex: none; }
+  .led.on { background: var(--led); box-shadow: 0 0 6px var(--led); }
+  td.data { white-space: nowrap; font-family: var(--font-mono); font-size: 13px; }
+  td.data .tot { font-weight: 600; font-size: 14px; }
+  td.data small { display: block; color: var(--mut); font-size: 11.5px; }
+  td.num { text-align: right; font-family: var(--font-mono); font-size: 13px; white-space: nowrap; }
+  .flag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; margin: 2px 3px 0 0; white-space: nowrap;
+          background: var(--soft); color: var(--fg2); border: 1px solid var(--line); }
+  .flag.dark, .flag.unknown { background: var(--red-soft); color: var(--red); border-color: var(--red-line); }
+  .flag.new, .flag.night { background: var(--amber-soft); color: var(--amber-text); border-color: var(--amber-line); }
+  .flag.private, .flag.unlabelled, .flag.upload { color: var(--mut); }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; max-width: 620px; }
+  .chip2 { display: inline-flex; align-items: baseline; gap: 5px; font-size: 12.5px; padding: 2px 8px; border-radius: 4px; white-space: nowrap;
+           background: color-mix(in srgb, var(--c) 14%, var(--card)); border-left: 3px solid var(--c); }
+  .chip2 b { font-weight: 600; }
+  .chip2 span { font-family: var(--font-mono); font-size: 11.5px; color: var(--mut); }
+  .chip2.bg { opacity: .5; }
+  .chip2.more { --c: var(--line); color: var(--mut); }
+  td.none, p.none { padding: 24px; text-align: center; color: var(--mut); }
+  .foot { margin-top: 10px; font-size: 13px; color: var(--mut); }
+  .foot p { margin: 4px 0; }
+
+  /* drawer */
+  tr.drawer > td { background: var(--bg) !important; padding: 16px; cursor: default; }
+  .dgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 1100px) { .dgrid { grid-template-columns: 1fr; } }
+  .dbox { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; min-width: 0; }
+  .dbox.wide { grid-column: 1 / -1; }
+  .dbox h4 { font-size: 12px; margin: 0 0 8px; color: var(--mut); font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+             display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .dbox h4 .end { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .flaglist { margin: 0; padding: 0; list-style: none; font-size: 13.5px; }
+  .flaglist li { padding: 4px 0; } .flaglist li .flag { margin-right: 8px; }
+  .legend { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--mut); align-items: center; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  svg.bars { display: block; width: 100%; height: 130px; }
+  .xax { position: relative; height: 16px; font: 11px var(--font-mono); color: var(--mut); }
+  .xax span { position: absolute; top: 2px; transform: translateX(-50%); white-space: nowrap; }
+  .heat { overflow-x: auto; }
+  .heat table { border-collapse: separate; border-spacing: 2px; font-size: 12px; }
+  .heat th { font: 11px var(--font-mono); color: var(--mut); font-weight: 400; padding: 0 1px; text-align: center; }
+  .heat th.rl { text-align: right; padding-right: 8px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+                font: 12.5px var(--font); color: var(--fg); }
+  .heat td { width: 20px; min-width: 20px; height: 18px; border-radius: 3px; background: var(--soft); }
+  .heat td.tot { background: none; width: auto; padding-left: 8px; font-family: var(--font-mono); color: var(--mut); text-align: right; white-space: nowrap; }
+  .heat tr.sub th.rl { color: var(--mut); font-size: 12px; padding-left: 14px; }
+  table.mini { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.mini td, table.mini th { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+  table.mini th { font-weight: 600; color: var(--mut); font-size: 12px; }
+  table.mini td.r, table.mini th.r { text-align: right; font-family: var(--font-mono); white-space: nowrap; }
+  table.mini td.when { white-space: nowrap; font-family: var(--font-mono); font-size: 12.5px; }
+  table.mini a { color: var(--acc); text-decoration: none; } table.mini a:hover { text-decoration: underline; }
+  .catblock { margin-bottom: 14px; } .catblock:last-child { margin-bottom: 0; }
+  .catblock h5 { margin: 0 0 4px; font-size: 13.5px; display: flex; align-items: center; gap: 6px; }
+  .catblock h5 i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+  .catblock h5 small { color: var(--mut); font-weight: 400; }
+  .cols2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  @media (max-width: 700px) { .cols2 { grid-template-columns: 1fr; } }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .btn { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 4px; border: 1px solid var(--line);
+         background: var(--card); color: var(--fg); text-decoration: none; cursor: pointer; font-size: 13px; }
+  .btn:hover { border-color: var(--acc); }
+  #tip { position: fixed; z-index: 50; pointer-events: none; padding: 6px 9px; border-radius: 4px; font: 12px/1.4 var(--font-mono);
+         background: var(--card); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0,0,0,.25); max-width: 340px; }
+  .loading { opacity: .55; transition: opacity .2s; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="pagehead" id="pagehead"><h1>Activity</h1></div>
+  <p class="intro">What each device has been doing: how much data it moved, and which kinds of services it looked up
+    (social media, adult, P2P, VPNs…). Devices you have not labelled, new ones and ones that hide their traffic are flagged.
+    Lookups show a device <em>reached</em> a service, not who was holding it or what they saw.</p>
+  <div id="banner" role="alert"></div>
+
+  <div class="toolbar">
+    <div class="seg" role="group" aria-label="Range" id="range">
+      <button type="button" data-d="1">24 hours</button><button type="button" data-d="7">7 days</button>
+      <button type="button" data-d="14">14 days</button><button type="button" data-d="30">30 days</button>
+    </div>
+    <input type="search" id="q" placeholder="Filter: name, vendor, MAC, IP, service…" aria-label="Filter devices">
+    <label class="check small"><input type="checkbox" id="quiet"> Devices with nothing flagged too</label>
+    <span class="end small mut" id="rangenote"></span>
+  </div>
+
+  <section class="tiles" id="tiles" aria-label="Totals for the range"></section>
+  <div class="cats" id="cats" role="group" aria-label="Filter by category"></div>
+
+  <section class="card">
+    <div class="tablebox"><table class="data" id="tbl">
+      <thead><tr>
+        <th data-k="name">Device</th>
+        <th data-k="data" title="Estimated from the Deco's per-client speed readings every 5 minutes">Data moved</th>
+        <th data-k="q" class="num" title="DNS lookups that went through AdGuard Home">Lookups</th>
+        <th data-k="score" title="Categories, most concerning first. Time = 10-minute slots with at least one lookup in that category">What it reached</th>
+      </tr></thead>
+      <tbody id="rows"><tr><td colspan="4" class="none">Loading…</td></tr></tbody></table></div>
+    <div class="foot" id="foot"></div>
+  </section>
+</main>
+<div id="tip" hidden></div>
+<script src="rig-apps.js"></script><script src="console.js"></script>
+<script src="activity.js"></script>
+</body>
+</html>

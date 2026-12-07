@@ -170,6 +170,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_usage()
         if self.path.startswith("/api/dns"):
             return self._api_dns()
+        if self.path.startswith("/api/activity"):
+            return self._api_activity()
         if self.path.startswith("/api/ping"):
             return self._api_ping()
         if self.path.startswith("/api/busy"):
@@ -242,6 +244,32 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                                   "usage": router_history.usage(since, bucket, key and key.lower())})
         except Exception as exc:  # noqa: BLE001
             self._send_json(500, {"ok": False, "error": str(exc)})
+
+    # -- Activity page (watch.py: data moved + categorised lookups per device) --
+    _activity_cache = {}
+
+    def _api_activity(self):
+        """/api/activity?days=1..30[&mac=<mac>]: per device data moved and lookups by category (watch.report)."""
+        import watch
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        try:
+            days = max(1, min(int(q.get("days", ["1"])[0]), watch.MAX_DAYS))
+            mac = (q.get("mac", [""])[0] or "").lower() or None
+            if mac and not re.fullmatch(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}", mac):
+                raise ValueError("bad mac")
+        except ValueError as exc:
+            return self._send_json(400, {"ok": False, "error": f"bad query: {exc}"})
+        key, now = (days, mac), time.time()
+        hit = Handler._activity_cache.get(key)
+        if hit and now - hit[0] < 60:
+            return self._send_json(200, hit[1])
+        try:
+            out = dict(ok=True, **watch.report(days, mac))
+        except Exception as exc:  # noqa: BLE001
+            return self._send_json(500, {"ok": False, "error": str(exc)})
+        Handler._activity_cache = {k: v for k, v in Handler._activity_cache.items() if now - v[0] < 60}
+        Handler._activity_cache[key] = (now, out)
+        self._send_json(200, out)
 
     # -- DNS activity (dns_activity.py, from AdGuard Home query logs) ----------
     def _api_dns(self):
