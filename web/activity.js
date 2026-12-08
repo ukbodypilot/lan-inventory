@@ -39,6 +39,59 @@
   }
   function catOf(id) { return S.cats[id] || { id: id, label: id, level: 'info', desc: '' }; }
   function color(id) { return LV[catOf(id).level] || LV.info; }
+  // where a device's data went (an estimate: watch.py _split): categories, companies/domains, no lookups, too old
+  var CO_COLOR = 'color-mix(in srgb,var(--dn) 45%,var(--card))', NONE_COLOR = 'var(--red)', OLD_COLOR = 'var(--unlit)';
+  function splitParts(d) {
+    var parts = [], list = d.catList || Object.keys(d.cats).map(function (k) { return Object.assign({ id: k }, d.cats[k]); });
+    list.forEach(function (c) {
+      var b = c.data ? c.data[0] + c.data[1] : 0;
+      if (b) parts.push({ label: catOf(c.id).label, b: b, c: color(c.id), kind: 'cat', svc: c.svc, id: c.id });
+    });
+    var sp = d.split || { dom: [], other: [0, 0], none: [0, 0], untimed: [0, 0] }, shown = 0;
+    sp.dom.forEach(function (x) {
+      shown += x[1] + x[2];
+      parts.push({ label: x[0] === '(other)' ? 'Other sites & apps' : x[0], b: x[1] + x[2], c: CO_COLOR, kind: 'dom', regs: x[3] });
+    });
+    var rest = sp.other[0] + sp.other[1] - shown;
+    if (rest >= 1e6) parts.push({ label: 'Other sites & apps', b: rest, c: CO_COLOR, kind: 'dom' });
+    if (sp.none[0] + sp.none[1]) parts.push({ label: 'No lookups', b: sp.none[0] + sp.none[1], c: NONE_COLOR, kind: 'none' });
+    if (sp.untimed[0] + sp.untimed[1]) parts.push({ label: 'Too old to split', b: sp.untimed[0] + sp.untimed[1], c: OLD_COLOR, kind: 'old' });
+    // merge the two "Other" rows if both exist
+    var o = parts.filter(function (p) { return p.label === 'Other sites & apps'; });
+    if (o.length > 1) { o[0].b += o[1].b; parts.splice(parts.indexOf(o[1]), 1); }
+    return parts.sort(function (a, b) { return b.b - a.b; });
+  }
+  function splitBar(d, big) {
+    var tot = d.down + d.up, parts = splitParts(d);
+    if (!tot || !parts.length) return '';
+    var tip = '<b>Where the data went (estimate)</b><br>' + parts.slice(0, 8).map(function (p) {
+      return esc(p.label) + ' · ' + bytes(p.b) + ' · ' + Math.round(100 * p.b / tot) + '%';
+    }).join('<br>') + (parts.length > 8 ? '<br>…' : '');
+    return '<div class="split' + (big ? ' big' : '') + '" data-tip="' + esc(tip) + '">' + parts.map(function (p) {
+      return '<i style="width:' + (100 * p.b / tot).toFixed(2) + '%;background:' + p.c + '"></i>';
+    }).join('') + '</div>';
+  }
+  function splitTable(d) {
+    var tot = d.down + d.up, parts = splitParts(d);
+    if (!tot) return '<p class="mut small">No data moved in this range.</p>';
+    var top = parts.length ? parts[0].b : 1, LIM = 12;
+    if (parts.length > LIM + 1) {
+      var rest = parts.slice(LIM), rb = rest.reduce(function (a, p) { return a + p.b; }, 0);
+      parts = parts.slice(0, LIM).concat([{ label: 'Everything else (' + rest.length + ')', b: rb, c: 'var(--line)', kind: 'rest',
+        names: rest.map(function (p) { return p.label; }) }]);
+    }
+    return splitBar(d, true) + '<table class="mini"><thead><tr><th>Where</th><th class="r">Data</th><th class="r">Share</th><th></th></tr></thead><tbody>' +
+      parts.map(function (p) {
+        var what = p.kind === 'cat' ? p.svc.filter(function (s) { return s[3]; }).slice(0, 4).map(function (s) { return s[0] + ' ' + bytes(s[3]); }).join(', ') :
+          p.kind === 'dom' && p.regs && p.label !== 'Other sites & apps' && (p.regs.length > 1 || p.regs[0][0] !== p.label) ? p.regs.slice(0, 4).map(function (r) { return r[0]; }).join(', ') :
+          p.kind === 'none' ? 'no lookup through AdGuard Home at the time: own or encrypted DNS, Private Relay, a VPN, or one long download' :
+          p.kind === 'old' ? 'before the ' + S.data.range.raw_keep_days + ' days of timed lookups' :
+          p.kind === 'rest' ? p.names.slice(0, 8).join(', ') + (p.names.length > 8 ? '…' : '') : '';
+        return '<tr><td class="wh" style="--c:' + p.c + '"><i></i>' + esc(p.label) + (what ? '<br><small class="mut">' + esc(what) + '</small>' : '') + '</td>' +
+          '<td class="r">' + bytes(p.b) + '</td><td class="r">' + Math.round(100 * p.b / tot) + '%</td>' +
+          '<td class="sh"><div class="bar" style="--c:' + p.c + ';width:' + (100 * p.b / top).toFixed(1) + '%"></div></td></tr>';
+      }).join('') + '</tbody></table>';
+  }
   function amount(c) {   // a category's size on a device: active time when timed, else lookups
     if (catOf(c.id).level === 'hidden') return c.mins ? 'on' : num(c.q) + ' lookups';
     return c.mins ? mins(c.mins) : num(c.q) + ' lookups';
@@ -208,7 +261,7 @@
     return '<tr class="rw' + (S.open === d.mac ? ' open' : '') + '" data-mac="' + esc(d.mac) + '" tabindex="0">' +
       '<td class="name"><div class="n"><span class="led' + (d.online ? ' on' : '') + '" title="' + (d.online ? 'online now' : 'offline') + '"></span>' + esc(d.name) + '</div>' +
       '<small>' + esc(sub || d.mac) + '</small>' + (flags ? '<div>' + flags + '</div>' : '') + '</td>' +
-      '<td class="data"><span class="tot">' + bytes(d.down + d.up) + '</span><small>↓ ' + bytes(d.down) + ' ↑ ' + bytes(d.up) + '</small>' + sparkHtml(d) + '</td>' +
+      '<td class="data"><span class="tot">' + bytes(d.down + d.up) + '</span><small>↓ ' + bytes(d.down) + ' ↑ ' + bytes(d.up) + '</small>' + sparkHtml(d) + splitBar(d) + '</td>' +
       '<td class="num">' + (d.q ? num(d.q) : '<span class="mut" title="No lookups through AdGuard Home">none</span>') + '</td>' +
       '<td>' + (d.catList.length ? chipsHtml(d) : '<span class="mut small">nothing categorised</span>') + '</td></tr>' +
       (S.open === d.mac ? '<tr class="drawer"><td colspan="4" id="drawer"><p class="none">Loading…</p></td></tr>' : '');
@@ -268,6 +321,7 @@
       '<div class="actions"><a class="btn" href="index.html?q=' + encodeURIComponent(d.mac) + '">Device page</a>' +
       '<a class="btn" href="dns.html?tab=lookups&' + base + '">Every lookup</a><a class="btn" href="dns.html?tab=domains&days=' + Math.min(S.days, 90) + '&' + base + '">All domains</a></div></div>' +
       '<div class="dbox"><h4>Flags</h4>' + flags + '</div>' +
+      '<div class="dbox wide"><h4>Where the data went <span class="end small">estimate: each 10 minutes of data shared among what was in use then</span></h4>' + splitTable(d) + '</div>' +
       '<div class="dbox wide"><h4>Data moved per hour <span class="legend end"><span><i style="background:var(--dn)"></i>down</span>' +
         '<span><i style="background:var(--up)"></i>up</span><span><i style="background:var(--red)"></i>data with no lookups</span>' +
         '<span><i style="background:var(--line)"></i>had lookups</span></span></h4>' + dataChart(j) + '</div>' +
@@ -345,10 +399,10 @@
   function catBlock(c, d) {
     var cat = catOf(c.id), base = 'dns.html?tab=lookups&mac=' + encodeURIComponent(d.mac) + '&reg=';
     return '<div class="catblock"><h5 style="--c:' + color(c.id) + '"><i></i>' + esc(cat.label) + ' <small>' + num(c.q) + ' lookups' +
-      (c.mins ? ' · ' + mins(c.mins) + ' active' : '') + (c.b ? ' · ' + num(c.b) + ' blocked' : '') +
+      (c.mins ? ' · ' + mins(c.mins) + ' active' : '') + (c.data && c.data[0] + c.data[1] ? ' · ~' + bytes(c.data[0] + c.data[1]) : '') + (c.b ? ' · ' + num(c.b) + ' blocked' : '') +
       (c.first ? ' · ' + esc(when(c.first, true)) + ' → ' + esc(when(c.last, true)) : '') + '</small></h5>' +
-      '<div class="cols2"><table class="mini"><thead><tr><th>Service</th><th class="r">Lookups</th><th class="r">Active</th></tr></thead><tbody>' +
-      c.svc.slice(0, 12).map(function (s) { return '<tr><td>' + esc(s[0]) + '</td><td class="r">' + num(s[1]) + '</td><td class="r">' + esc(mins(s[2])) + '</td></tr>'; }).join('') +
+      '<div class="cols2"><table class="mini"><thead><tr><th>Service</th><th class="r">Lookups</th><th class="r">Active</th><th class="r">Data*</th></tr></thead><tbody>' +
+      c.svc.slice(0, 12).map(function (s) { return '<tr><td>' + esc(s[0]) + '</td><td class="r">' + num(s[1]) + '</td><td class="r">' + esc(mins(s[2])) + '</td><td class="r">' + (s[3] ? bytes(s[3]) : '') + '</td></tr>'; }).join('') +
       '</tbody></table><table class="mini"><thead><tr><th>Domain</th><th class="r">Lookups</th></tr></thead><tbody>' +
       (c.dom || []).slice(0, 12).map(function (x) {
         return '<tr><td><a href="' + base + encodeURIComponent(x[0]) + '" title="Every lookup of ' + esc(x[0]) + ' by this device">' + esc(x[0]) + '</a></td><td class="r">' + num(x[1]) + '</td></tr>';
@@ -371,6 +425,11 @@
       'so dimmed chips mean background lookups only. For adult, P2P, VPN, gambling and dating, any lookup counts. A rough guide to <em>when</em>, not screen time.</p>' +
       '<p><b>What it cannot see.</b> Lookups that skip AdGuard Home: the Deco\'s second DNS server (9.9.9.9), encrypted DNS, iCloud Private Relay (Safari) and VPNs. ' +
       '"Data without lookups" points at devices doing that. Data moved is estimated from the Deco\'s speed readings every 5 minutes (unit assumed kB/s, unconfirmed).</p>' +
+      '<p><b>Where the data went</b> (the coloured bar under each total, and in a device\'s detail) is an estimate. The router counts bytes per device only, never per app, ' +
+      'so each 10 minutes of data is shared among the services in active use in those 10 minutes, by how many different names each one looked up. ' +
+      'Uncategorised lookups are grouped by company (Apple, Microsoft, Amazon / Ring…) or shown by domain; "CDN" is shared delivery networks any app can use. ' +
+      'It is reliable when one thing fills the time (a video, a game download) and rough when several things run at once. One stream can need very few lookups, ' +
+      'so a busy chat app beside it can take more than its share. "No lookups" is data with nothing looked up through AdGuard Home at the time.</p>' +
       '<p>Time of day is kept for the last ' + j.range.raw_keep_days + ' days' + (timed ? ' (from ' + esc(timed) + ')' : '') +
       '; older days count lookups only. Category lists: ' + esc(lists) + '. Refreshed daily.</p>' +
       (j.excluded ? '<p>' + j.excluded + ' device address' + (j.excluded > 1 ? 'es are' : ' is') + ' left out on purpose (ACTIVITY_EXCLUDE in router.env).</p>' : '');

@@ -13,6 +13,13 @@ The version is the git tag. Releases before 2.0.0 were never tagged.
   sessions, services and domains linked to the DNS page. Category lists (AdGuard's services catalogue, HaGeZi
   NSFW / Gambling mini / DoH-VPN-Proxy) download daily from the DNS pull into `state/watch/lists/`; nothing is
   blocked. An app's quiet background check-ins (1-2 names per 10 minutes) are not counted as active time.
+- **Where the data went (estimate).** Each device's data is split into the categories and services it was using,
+  shown as a coloured bar under the total and as a table in the device's detail (plus a data column per service).
+  The router counts bytes per device only, so each 10 minutes of data is shared among the services in active use in
+  those 10 minutes, by distinct names looked up. Uncategorised lookups are grouped by company (Apple, Microsoft,
+  Google, Amazon / Ring, Meta…; plain CDNs as "CDN (any app)") or shown by domain. Data with nothing looked up is
+  "No lookups"; data older than the 14 days of timed lookups is "Too old to split". Router data is now read in
+  10-minute buckets (hourly and daily views are regrouped from them). Day cache format v4.
 - **Activity email alert:** a device reaching an adult / P2P / VPN service for the first time in 30 days sends one
   email (email only; `ACTIVITY_ALERT_CATS` in `router.env`). Checked after every DNS pull; the first run learns
   silently. `ACTIVITY_EXCLUDE` leaves devices out of the page, the API and the alerts.

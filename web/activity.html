@@ -45,6 +45,13 @@
   td.data { white-space: nowrap; font-family: var(--font-mono); font-size: 13px; }
   td.data .tot { font-weight: 600; font-size: 14px; }
   td.data small { display: block; color: var(--mut); font-size: 11.5px; }
+  .split { display: flex; width: 120px; height: 6px; margin-top: 4px; border-radius: 2px; overflow: hidden; background: var(--line); }
+  .split i { display: block; height: 100%; }
+  .split.big { width: 100%; height: 10px; margin: 2px 0 10px; }
+  table.mini td.sh { width: 38%; }
+  table.mini td.sh .bar { height: 7px; border-radius: 2px; background: var(--c, var(--line)); min-width: 1px; }
+  table.mini td.wh { width: 44%; white-space: normal; }
+  table.mini td.wh i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: var(--c); margin-right: 6px; vertical-align: -1px; }
   td.num { text-align: right; font-family: var(--font-mono); font-size: 13px; white-space: nowrap; }
   .flag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; margin: 2px 3px 0 0; white-space: nowrap;
           background: var(--soft); color: var(--fg2); border: 1px solid var(--line); }

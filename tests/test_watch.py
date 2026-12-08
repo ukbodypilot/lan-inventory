@@ -126,6 +126,27 @@ class WatchTest(unittest.TestCase):
             self.assertEqual(len(d["devices"][0]["cats"]["social"]["sessions"]), 1)
             self.assertTrue(os.listdir(os.path.join(watch.STATE, "days")))   # finished days are cached
 
+    def test_split_shares_each_slot_among_what_was_in_use(self):
+        t, t2, t3, t4, old = 6000, 6600, 7200, 7800, 600
+        o = {"cats": {"social": {"slots": {t: 4}}, "messaging": {"slots": {t: 1, t2: 1}}},
+             "sv": {t: {"social": {"ClipApp": 4}, "messaging": {"Chat": 1}}, t2: {"messaging": {"Chat": 1}}},
+             "qs": {t: 20, t2: 2, t3: 6}, "cq": {t: 10, t2: 2},
+             "un": {t: {"apple.com": 4}, t3: {"icloud.com": 3, "foo.example": 3}}}
+        rows = [[t, 100e6, 0, 600], [t2, 50e6, 0, 600], [t3, 60e6, 0, 600], [t4, 10e6, 0, 600], [old, 5e6, 1e6, 600]]
+        sp = watch._split(o, rows, timed_since=3000)
+        self.assertAlmostEqual(sp["cats"]["social"][0], 50e6)          # 4 ClipApp names vs 4 uncategorised
+        self.assertNotIn("messaging", sp["cats"])                       # a keep-alive gets no share
+        self.assertAlmostEqual(sp["svc"][("social", "ClipApp")][0], 50e6)
+        self.assertAlmostEqual(sp["dom"]["(other)"][0], 50e6)           # background-only slot: other, no domain
+        self.assertAlmostEqual(sp["dom"]["foo.example"][0], 30e6)
+        self.assertEqual(sp["none"], [10e6, 0])
+        self.assertEqual(sp["untimed"], [5e6, 1e6])
+        total = sum(v[0] for v in sp["cats"].values()) + sp["other"][0] + sp["none"][0] + sp["untimed"][0]
+        self.assertAlmostEqual(total, 225e6)                            # nothing lost or double-counted
+        orgs = {x[0]: x for x in watch._by_org(sp["dom"], 10)}
+        self.assertAlmostEqual(orgs["Apple"][1], 80e6, delta=1)         # apple.com + icloud.com
+        self.assertEqual(sorted(r[0] for r in orgs["Apple"][3]), ["apple.com", "icloud.com"])
+
     def test_excluded_device_never_reported(self):
         base = self._store()
         usage = lambda since, bucket, key=None, now=None: {A: [[base // 3600 * 3600, 5e6, 1e6, 3600]]}  # noqa: E731

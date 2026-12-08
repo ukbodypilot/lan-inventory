@@ -33,7 +33,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 STATE = os.environ.get("WATCH_STATE_DIR") or os.path.join(ROOT, "state", "watch")
 LISTS = os.path.join(STATE, "lists")
 SLOT = 600                     # s; "active time" resolution
-CACHE_V = 3                    # bump when the per-day summary format changes
+CACHE_V = 4                    # bump when the per-day summary format changes
 MAX_DAYS = 30                  # the bandwidth history's retention
 LIST_REFRESH = 86400
 LIST_TIMEOUT = 25
@@ -42,6 +42,33 @@ NIGHT = (0, 5)
 UPLOADERS = {"Camera", "NAS", "Server"}    # device types that upload by design: no "heavy upload" flag
 NIGHT_CATS = {"adult", "p2p", "gambling", "dating", "social", "messaging", "streaming", "gaming"}
 ACTIVE_NAMES = 3               # distinct names in one slot = someone using it (see _active_names)
+UN_TOP = 8                     # uncategorised domains kept per device per slot (the rest is summed as "")
+NO_SPLIT = {"threat"}
+# uncategorised domains grouped under the company that runs them, so "other" data reads as apps, not hostnames.
+# Plain CDNs (Akamai, Fastly, CloudFront...) serve anyone's app: they stay a "CDN" group, never a company.
+ORGS = {
+    "Apple": "apple.com icloud.com icloud-content.com aaplimg.com apple-dns.net mzstatic.com cdn-apple.com apple-cloudkit.com "
+             "apple.news me.com push-apple.com.akadns.net",
+    "Microsoft": "microsoft.com msn.com bing.com live.com windows.com windowsupdate.com office.com office365.com office.net "
+                 "microsoftonline.com msedge.net azureedge.net trafficmanager.net azure.com xboxlive.com xbox.com "
+                 "skype.com sharepoint.com onedrive.com microsoft.us office365.us microsoftonline.us gfx.ms s-microsoft.com",
+    "Google": "google.com googleapis.com gstatic.com googleusercontent.com gvt1.com gvt2.com googlevideo.com "
+              "doubleclick.net google-analytics.com googlesyndication.com 1e100.net app-measurement.com crashlytics.com",
+    "Amazon / Ring": "amazon.com amazon.dev amazonaws.com ring.com amazonvideo.com a2z.com media-amazon.com ssl-images-amazon.com "
+                     "amazonalexa.com",
+    "Sony PlayStation": "playstation.com playstation.net sonyentertainmentnetwork.com sony.com",
+    "Meta": "facebook.com fbcdn.net instagram.com cdninstagram.com whatsapp.net whatsapp.com",
+    "Samsung": "samsung.com samsungcloud.com samsungqbe.com samsungosp.com",
+    "Roku": "roku.com",
+    "Tesla": "tesla.com tesla.services teslamotors.com",
+    "Mozilla": "mozilla.org mozilla.com mozilla.net firefox.com mozaws.net",
+    "Anthropic / Claude": "anthropic.com claude.ai claudeusercontent.com claude.com",
+    "GitHub": "github.com githubusercontent.com githubassets.com",
+    "CDN (any app)": "akamai.net akamaiedge.net akamaized.net akamaihd.net edgesuite.net edgekey.net fastly.net "
+                     "fastly-edge.com cloudfront.net cloudflare.com cloudflare.net gcdn.co llnwd.net edgecastcdn.net "
+                     "footprint.net",
+}
+ORG_OF = {d: org for org, ds in ORGS.items() for d in ds.split()}          # blocked threat lookups carry no traffic: never given a share of the data
 DARK_HOUR_BYTES = 20e6         # an hour moving at least this much...
 DARK_MIN_HOURS = 3             # ...with no lookups, this many times...
 DARK_MIN_SHARE = 0.25          # ...and carrying this share of the device's data = "data without lookups"                 # local hours [start, end) that count as "late night"
@@ -280,7 +307,9 @@ def day_summary(d, idx, ver, thr=None, now=None, use_cache=True):
     """One local day, from the raw lookups when they are still kept (with 10-minute slots), else from the day file
     (whole-day counts only). Cached in state/watch/days/ until the raw files or the lists change.
       ev:  {mac: [[slot or -1, cat, svc, reg, lookups, blocked, distinct names], ...]}   categorised lookups
-      tot: {mac: [[slot or -1, lookups], ...]}                           every lookup, for the "dark" check"""
+      tot: {mac: [[slot or -1, lookups], ...]}                           every lookup, for the "dark" check
+      un:  {mac: [[slot, reg, distinct names], ...]}   uncategorised lookups, top UN_TOP domains a slot, rest as ""
+                                                       (raw days only: they split the "other" data by domain)"""
     files = de._raw_files(d)
     sig = [[os.path.basename(p), os.path.getsize(p), int(os.path.getmtime(p))] for p in files]
     cpath = os.path.join(STATE, "days", d + ".json")
@@ -290,7 +319,7 @@ def day_summary(d, idx, ver, thr=None, now=None, use_cache=True):
             return c
     thr = de.threat_ids() if thr is None else thr
     start = _day_start(d)
-    ev, tot = {}, {}
+    ev, tot, un = {}, {}, {}
     if files:
         cls_cache = {}
         for c in de._raw_lines(d):
@@ -309,6 +338,7 @@ def day_summary(d, idx, ver, thr=None, now=None, use_cache=True):
                 if hit == 0:
                     hit = cls_cache[q] = classify(q, idx)
             if not hit:
+                un.setdefault(m, {}).setdefault((slot, da.registrable(q)), set()).add(q)
                 continue
             k = (slot, hit[0], hit[1], da.registrable(q))
             e = ev.setdefault(m, {}).setdefault(k, [0, 0, set()])
@@ -329,12 +359,27 @@ def day_summary(d, idx, ver, thr=None, now=None, use_cache=True):
         src = "day" if day else "none"
     out = {"v": CACHE_V, "ver": ver, "sig": sig, "date": d, "start": start, "src": src,
            "ev": {m: [list(k) + v[:2] + [len(v[2]) if isinstance(v[2], set) else v[2]] for k, v in es.items()] for m, es in ev.items()},
-           "tot": {m: sorted([s, n] for s, n in t.items()) for m, t in tot.items()}}
+           "tot": {m: sorted([s, n] for s, n in t.items()) for m, t in tot.items()},
+           "un": {m: _top_un(u) for m, u in un.items()}}
     if use_cache and src != "none":
         try:
             jsave(cpath, out)
         except OSError:
             pass
+    return out
+
+
+def _top_un(u):
+    by = {}
+    for (slot, reg), qs in u.items():
+        by.setdefault(slot, []).append([reg, len(qs)])
+    out = []
+    for slot, regs in sorted(by.items()):
+        regs.sort(key=lambda x: -x[1])
+        out += [[slot, r, n] for r, n in regs[:UN_TOP]]
+        rest = sum(n for _, n in regs[UN_TOP:])
+        if rest:
+            out.append([slot, "", rest])
     return out
 
 
@@ -426,7 +471,7 @@ def report(days=1, mac=None, now=None, usage=None, info=None, exclude=None):
     def dev(m):
         o = devs.get(m)
         if o is None:
-            o = devs[m] = {"q": 0, "qh": {}, "cats": {}}
+            o = devs[m] = {"q": 0, "qh": {}, "cats": {}, "qs": {}, "cq": {}, "sv": {}, "un": {}}
         return o
 
     detail = mac is not None
@@ -451,8 +496,18 @@ def report(days=1, mac=None, now=None, usage=None, info=None, exclude=None):
                 if inside(slot):
                     o["q"] += n
                     if slot >= 0:
-                        h = (start + slot * SLOT) // 3600 * 3600
+                        t = start + slot * SLOT
+                        h = t // 3600 * 3600
                         o["qh"][h] = o["qh"].get(h, 0) + n
+                        o["qs"][t] = o["qs"].get(t, 0) + n
+        for m, rows in (s.get("un") or {}).items():
+            if (mac and m != mac) or m in skip:
+                continue
+            o = dev(m)
+            for slot, reg, names in rows:
+                if inside(slot):
+                    u = o["un"].setdefault(start + slot * SLOT, {})
+                    u[reg] = u.get(reg, 0) + names
         for m, rows in s["ev"].items():
             if (mac and m != mac) or m in skip:
                 continue
@@ -474,17 +529,23 @@ def report(days=1, mac=None, now=None, usage=None, info=None, exclude=None):
                     t = start + slot * SLOT
                     c["slots"][t] = c["slots"].get(t, 0) + names
                     sv[1][t] = sv[1].get(t, 0) + names
+                    o["cq"][t] = o["cq"].get(t, 0) + n
+                    if n > b:          # at least one lookup got through: traffic could follow
+                        ss = o["sv"].setdefault(t, {}).setdefault(cat, {})
+                        ss[name] = ss.get(name, 0) + names
                     c["first"] = t if c["first"] is None else min(c["first"], t)
                     c["last"] = t if c["last"] is None else max(c["last"], t)
                 else:
                     c["untimed"] += n
 
     bucket = 3600 if days <= 2 else 86400
-    use = (usage or router_history.usage)(days * 86400 + 3600, 3600, mac, now=now)   # hourly, regrouped below
+    # 10-minute data (the lookups' slot size) for the split by category; hourly and daily are regrouped from it
+    use10 = (usage or router_history.usage)(days * 86400 + SLOT, SLOT, mac, now=now)
     if mac:
-        use = {mac: use.get(mac, [])}
+        use10 = {mac: use10.get(mac, [])}
     for m in skip:
-        use.pop(m, None)
+        use10.pop(m, None)
+    use = {m: _regroup(rows, 3600) for m, rows in use10.items()}
     tz = -time.altzone if time.localtime(now).tm_isdst > 0 else -time.timezone
     out_devs = []
     for m in set(devs) | set(use):
@@ -507,6 +568,9 @@ def report(days=1, mac=None, now=None, usage=None, info=None, exclude=None):
         dark_bytes = sum(r[1] + r[2] for r in dark)
         if not (dn or up or o["q"]):
             continue
+        for k in ("qs", "cq", "sv", "un"):
+            o.setdefault(k, {})
+        split = _split(o, [r for r in use10.get(m, []) if r[0] + SLOT > since], _day_start(timed_from) if timed_from else now)
         cats = {}
         score = 0
         for cat, c in o["cats"].items():
@@ -516,7 +580,10 @@ def report(days=1, mac=None, now=None, usage=None, info=None, exclude=None):
             night = sum(1 for t in active if NIGHT[0] <= time.localtime(t).tm_hour < NIGHT[1])
             svcs = sorted(([k, v[0], sum(1 for n in v[1].values() if n >= need) * SLOT // 60] for k, v in c["svc"].items()),
                           key=lambda x: (-x[2], -x[1]))
+            for sv in svcs:
+                sv.append(round(sum(split["svc"].get((cat, sv[0]), (0, 0)))))
             cats[cat] = {"q": c["q"], "b": c["b"], "mins": mins, "seen_mins": len(c["slots"]) * SLOT // 60,
+                         "data": [round(x) for x in split["cats"].get(cat, (0, 0))],
                          "night": night, "untimed": c["untimed"],
                          "svc": svcs if detail else svcs[:6], "n_svc": len(svcs),
                          "first": c["first"], "last": c["last"] + SLOT if c["last"] else None}
@@ -537,6 +604,8 @@ def report(days=1, mac=None, now=None, usage=None, info=None, exclude=None):
              "online": bool(i.get("online")), "owner": i.get("owner"), "first_seen": inv.get("first_seen"),
              "last_seen": inv.get("last_seen"), "curated": bool(inv.get("curated")), "private_mac": bool(inv.get("randomized_mac")),
              "down": dn, "up": up, "q": o["q"], "cats": cats, "flags": flags, "score": round(score),
+             "split": dict({k: [round(x) for x in split[k]] for k in ("other", "none", "untimed")},
+                          dom=_by_org(split["dom"], 30 if detail else 5)),
              "series": [[r[0], r[1], r[2]] for r in rows]}
         out_devs.append(d)
     out_devs.sort(key=lambda x: (-x["score"], -(x["down"] + x["up"])))
@@ -549,6 +618,94 @@ def report(days=1, mac=None, now=None, usage=None, info=None, exclude=None):
         o = devs.get(mac) or {"qh": {}}
         res["lookups_hourly"] = sorted([h, n] for h, n in o["qh"].items())
     return res
+
+
+def _by_org(dom, limit):
+    """{reg: [dn, up]} -> [[company or domain, dn, up, [[domain, bytes], ...]], ...] biggest first, 1 MB+ only."""
+    g = {}
+    for reg, (dn, up) in dom.items():
+        k = ORG_OF.get(reg, reg)
+        x = g.setdefault(k, [k, 0.0, 0.0, []])
+        x[1] += dn
+        x[2] += up
+        x[3].append([reg, round(dn + up)])
+    out = []
+    for k, dn, up, regs in sorted(g.values(), key=lambda x: -(x[1] + x[2]))[:limit]:
+        if dn + up >= 1e6:
+            out.append([k, round(dn), round(up), sorted(regs, key=lambda r: -r[1])[:8]])
+    return out
+
+
+def _regroup(rows, bucket):
+    """[[start, down, up, covered], ...] at a finer bucket -> the same at `bucket` (UTC-aligned: hours)."""
+    g = {}
+    for r in rows:
+        b = r[0] // bucket * bucket
+        x = g.setdefault(b, [b, 0.0, 0.0, 0])
+        x[1] += r[1]
+        x[2] += r[2]
+        x[3] += r[3] if len(r) > 3 else 0
+    return sorted(g.values())
+
+
+def _split(o, rows, timed_since):
+    """Estimate where a device's data went: each 10-minute slot's bytes are shared among the categories in active
+    use in that slot (by distinct names looked up, the same "active" rule as the active time), and inside a
+    category among its services the same way. Lookups nobody categorised compete as "other", shared among
+    their domains by distinct names (the top UN_TOP a slot; the rest as "(other)"). Data in a slot with no lookups at all is "none"; data from before the timed lookups
+    (raw lookups are kept 14 days, data 30) is "untimed". An estimate: a lookup carries no byte count, and one
+    video stream may need very few names.
+    Returns {"cats": {cat: [dn, up]}, "svc": {(cat, svc): [dn, up]}, "other"/"none"/"untimed": [dn, up]}."""
+    out = {"cats": {}, "svc": {}, "dom": {}, "other": [0.0, 0.0], "none": [0.0, 0.0], "untimed": [0.0, 0.0]}
+
+    def add(acc, dn, up):
+        acc[0] += dn
+        acc[1] += up
+    for r in rows:
+        t, dn, up = r[0], r[1], r[2]
+        if not (dn or up):
+            continue
+        if t < timed_since:
+            add(out["untimed"], dn, up)
+            continue
+        w = {}
+        for cat, svcs in o["sv"].get(t, {}).items():
+            c = o["cats"].get(cat)
+            if cat in NO_SPLIT or not c or c["slots"].get(t, 0) < _active_names(cat):
+                continue
+            w[cat] = sum(svcs.values())
+        un = o["un"].get(t, {})
+        other = sum(un.values())
+
+        def to_other(f):
+            add(out["other"], dn * f, up * f)
+            if other:
+                for reg, n in un.items():
+                    g = f * n / other
+                    add(out["dom"].setdefault(reg or "(other)", [0.0, 0.0]), dn * g, up * g)
+            else:
+                add(out["dom"].setdefault("(other)", [0.0, 0.0]), dn * f, up * f)
+        if not w:
+            if o["qs"].get(t):
+                to_other(1.0)
+            else:
+                add(out["none"], dn, up)
+            continue
+        if other >= ACTIVE_NAMES:
+            w[None] = other
+        tot = sum(w.values())
+        for cat, x in w.items():
+            f = x / tot
+            if cat is None:
+                to_other(f)
+                continue
+            add(out["cats"].setdefault(cat, [0.0, 0.0]), dn * f, up * f)
+            svcs = o["sv"][t][cat]
+            st = sum(svcs.values())
+            for name, n in svcs.items():
+                g = f * n / st
+                add(out["svc"].setdefault((cat, name), [0.0, 0.0]), dn * g, up * g)
+    return out
 
 
 def _active_names(cat):
