@@ -4,6 +4,8 @@ The version is the git tag. Releases before 2.0.0 were never tagged.
 
 ## Unreleased
 
+- **DHCP reservations: Add and Remove send the shape the router accepts** (`reservation_list`; Remove takes bare
+  MACs). Both sent a plain object before. Found on a Deco X10 by @hakunokina (deco-local #1); not yet tried on our X55.
 - **Activity page** (`activity.html`, new top-bar section; `watch.py`, `GET /api/activity?days=&mac=`). For the last
   24 h / 7 / 14 / 30 days: every device's data moved beside what kinds of services it reached (social media,
   messaging, adult, P2P/torrents, VPN/proxy/Tor, gambling, dating, video & music, gaming, threat lists, and

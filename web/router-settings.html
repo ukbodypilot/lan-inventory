@@ -259,6 +259,7 @@
         var s = model.raw.settings[name], row = listRows(values[name])[Number(b.dataset.i)], id = row[s.id_field];
         var params = {}; params[s.id_field] = id;
         if ((UI[name] || {}).wrap) params = { client_list: [{ mac: id }] };
+        if (name === 'reservations') params = { reservation_list: [String(id).toUpperCase().replace(/:/g, '-')] };  // bare MACs; objects get error_code=1
         openListWrite(name, 'remove', params, 'Remove ' + (LC.text(row.service_name) || id), function (rows) {
           var still = rows.some(function (r) { return String(r[s.id_field]) === String(id); });
           return still ? { ok: false, text: 'The router said OK, but the entry is still listed.' } : { ok: true, text: 'The entry is gone from the router\'s list.' };
@@ -273,7 +274,7 @@
           try { p = JSON.parse(document.querySelector('[data-addjson="' + name + '"]').value); } catch (err) { throw new Error('Not valid JSON: ' + err.message); }
         }
         var key = p.mac || p.external_port || '';
-        var sent = ui.wrap ? { client_list: [p] } : p;
+        var sent = name === 'reservations' ? { reservation_list: [p] } : ui.wrap ? { client_list: [p] } : p;
         openListWrite(name, 'add', sent, 'Add ' + key + ' to ' + (ui.title || st.label), function (rows) {
           var there = rows.some(function (r) { return Object.keys(p).every(function (k) { return k === 'service_name' || String(r[k]) === String(p[k]); }); });
           return there ? { ok: true, text: 'The router now lists the new entry.' } : { ok: false, text: 'The router said OK, but the new entry is not in its list.' };

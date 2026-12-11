@@ -118,9 +118,11 @@ WRITE: dict[str, Op] = {
     #    not independently re-verified here) --
     "upnp_set": Op(0x424B, False, "upstream-confirmed, not re-tested here"),
     "doh_set": Op(0x43D1, False, "upstream-confirmed, not re-tested here"),
-    "reservation_add": Op(0x40C1, False, "upstream-confirmed, not re-tested here"),
+    "reservation_add": Op(0x40C1, False, 'upstream-confirmed, proven on an X10 (deco-local #1), not re-tested here; params '
+                          '{"reservation_list": [{"ip": "192.168.68.50", "mac": "AA-BB-CC-DD-EE-FF"}]}'),
     "reservation_modify": Op(0x40C2, False, "upstream-confirmed, not re-tested here"),
-    "reservation_remove": Op(0x40C3, False, "upstream-confirmed, not re-tested here"),
+    "reservation_remove": Op(0x40C3, False, 'upstream-confirmed, proven on an X10 (deco-local #1), not re-tested here; params '
+                             'are bare MACs: {"reservation_list": ["AA-BB-CC-DD-EE-FF"]}'),
     "ddns_set": Op(0x40D1, False, "upstream-confirmed; touches DDNS, test carefully"),
     "internet_backup_set": Op(0x43E1, False, "upstream-confirmed; can affect WAN failover"),
     "ipv6_set": Op(0x4007, False, "upstream-confirmed; can affect WAN connectivity"),
