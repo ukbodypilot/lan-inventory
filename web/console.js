@@ -290,6 +290,41 @@
     }
   };
 
+  // ---------------------------------------------------------------- time axes
+  // Round local times inside [start, end] (s), at most `max` of them: [{t, label, short, day}]. `day` = a midnight.
+  // label: "9 PM" / "21:00", midnights "Tue 29"; short (for tiny graphs): "9p" / "21".
+  var H12 = !!new Intl.DateTimeFormat([], { hour: 'numeric' }).resolvedOptions().hour12;
+  var STEPS = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 4320, 7200, 10080];   // minutes
+  LC.timeTicks = function (start, end, max) {
+    var mins = (end - start) / 60, step = STEPS.filter(function (m) { return mins / m <= max; })[0] || STEPS[STEPS.length - 1];
+    var d = new Date(start * 1000), out = [];
+    d.setHours(0, 0, 0, 0);
+    // walk by local clock, not by seconds, so a daylight-saving change does not shift the rest of the labels
+    for (var i = 0; i < 5000 && d.getTime() / 1000 <= end; i++) {
+      var t = d.getTime() / 1000, h = d.getHours(), m = d.getMinutes(), day = !h && !m;
+      if (t >= start) {
+        var mm = String(m).padStart(2, '0'), hh = h % 12 || 12;
+        out.push({ t: t, day: day,
+          label: step >= 1440 && step < 10080 && mins <= 8 * 1440 + 60 || day && step < 1440 ? d.toLocaleDateString([], { weekday: 'short', day: 'numeric' }) :
+            step >= 1440 ? d.toLocaleDateString([], { month: 'short', day: 'numeric' }) :
+            H12 ? hh + (m ? ':' + mm : '') + (h < 12 ? ' AM' : ' PM') : String(h).padStart(2, '0') + ':' + mm,
+          short: step >= 1440 ? (mins <= 8 * 1440 + 60 ? d.toLocaleDateString([], { weekday: 'short' }) : d.toLocaleDateString([], { month: 'numeric', day: 'numeric' })) :
+            H12 ? hh + (m ? ':' + mm : '') + (h < 12 ? 'a' : 'p') : String(h).padStart(2, '0') + (m ? ':' + mm : '') });
+      }
+      if (step >= 1440) d.setDate(d.getDate() + step / 1440); else d.setMinutes(d.getMinutes() + step);
+    }
+    return out;
+  };
+  // Row of small time labels under a small graph `w` px wide. at: 'mid' puts a day's label under the middle of the day.
+  LC.sparkAxis = function (start, end, w, max, at) {
+    var pos = function (t) { return (t - start) / (end - start) * w; };
+    return '<div class="sparkax" style="width:' + w + 'px">' + LC.timeTicks(start, end, max).map(function (k) {
+      var x = pos(k.t + (at === 'mid' ? 43200 : 0));
+      return x < 0 || x > w ? '' : (at === 'mid' ? '' : '<i style="left:' + x.toFixed(1) + 'px"></i>') +
+        '<span style="left:' + Math.min(Math.max(x, 3 * k.short.length), w - 3 * k.short.length).toFixed(1) + 'px">' + LC.esc(k.short) + '</span>';
+    }).join('') + '</div>';
+  };
+
   // ---------------------------------------------------------------- drawing
   // Line sparkline. values: [v|null...]; nulls break the line.
   LC.spark = function (values, o) {

@@ -22,6 +22,12 @@ The version is the git tag. Releases before 2.0.0 were never tagged.
   Google, Amazon / Ring, Meta…; plain CDNs as "CDN (any app)") or shown by domain. Data with nothing looked up is
   "No lookups"; data older than the 14 days of timed lookups is "Too old to split". Router data is now read in
   10-minute buckets (hourly and daily views are regrouped from them). Day cache format v4.
+- **Activity timeline.** One large graph above the device table: every device that moved data on one time axis (the
+  last 24 hours by default, or the page's 7 / 14 / 30 days), a row per device, brighter = faster, with the total on
+  top. Drag to zoom (down to the 5-minute samples), click a moment to list every device busy then, click a name to
+  see that device alone in the top graph. The page's filters apply to it. `GET /api/timeline?hours=` or `?from=&to=`.
+- **Times on the small per-device graphs** of the Activity and Clients pages, and each bar on Activity shows its hour
+  and data on hover.
 - **Activity email alert:** a device reaching an adult / P2P / VPN service for the first time in 30 days sends one
   email (email only; `ACTIVITY_ALERT_CATS` in `router.env`). Checked after every DNS pull; the first run learns
   silently. `ACTIVITY_EXCLUDE` leaves devices out of the page, the API and the alerts.

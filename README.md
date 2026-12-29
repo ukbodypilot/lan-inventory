@@ -233,6 +233,10 @@ registrable domain (a small built-in fallback is used without it).
 every device's data moved (from the per-client speed history) next to the kinds of services it looked up, sorted
 most concerning first. `watch.py` serves it (`GET /api/activity?days=&mac=`; `python3 watch.py report 7` prints it).
 
+Above the table, the timeline puts every device that moved data on one time axis (`GET /api/timeline?hours=`, or
+`?from=&to=`): a row per device, brighter = faster, the total on top. Drag to zoom, click a moment to list who was
+busy then, click a name to see that device alone in the top graph.
+
 - **Categories:** threat lists, adult, P2P / torrents, VPN · proxy · Tor (concerns); gambling, dating; social
   media, messaging (people); video & music, gaming; and Private Relay · encrypted DNS (a visibility note).
   Named services (TikTok, Instagram...) come from AdGuard Home's own blocked-services catalogue; adult, gambling and

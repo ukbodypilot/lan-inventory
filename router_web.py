@@ -170,6 +170,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_usage()
         if self.path.startswith("/api/dns"):
             return self._api_dns()
+        if self.path.startswith("/api/timeline"):
+            return self._api_timeline()
         if self.path.startswith("/api/activity"):
             return self._api_activity()
         if self.path.startswith("/api/ping"):
@@ -270,6 +272,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         Handler._activity_cache = {k: v for k, v in Handler._activity_cache.items() if now - v[0] < 60}
         Handler._activity_cache[key] = (now, out)
         self._send_json(200, out)
+
+    def _api_timeline(self):
+        """/api/timeline?hours=24, or ?from=<ts>&to=<ts>: every device's data over one time axis (watch.timeline)."""
+        import watch
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        try:
+            until = int(q.get("to", [str(int(time.time()))])[0])
+            since = int(q["from"][0]) if "from" in q else until - max(1, int(q.get("hours", ["24"])[0])) * 3600
+        except ValueError as exc:
+            return self._send_json(400, {"ok": False, "error": f"bad query: {exc}"})
+        try:
+            self._send_json(200, dict(ok=True, **watch.timeline(since, until)))
+        except Exception as exc:  # noqa: BLE001
+            self._send_json(500, {"ok": False, "error": str(exc)})
 
     # -- DNS activity (dns_activity.py, from AdGuard Home query logs) ----------
     def _api_dns(self):

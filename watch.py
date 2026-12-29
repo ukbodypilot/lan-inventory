@@ -620,6 +620,34 @@ def report(days=1, mac=None, now=None, usage=None, info=None, exclude=None):
     return res
 
 
+TIMELINE_BUCKETS = (300, 600, 900, 1800, 3600, 7200, 10800, 21600)
+TIMELINE_POINTS = 340          # at most this many buckets across the graph
+
+
+def timeline(since, until, now=None, rates=None, info=None, exclude=None):
+    """Data moved by every device over one stretch of time, for the page's timeline graph. The finest bucket that
+    keeps the graph under TIMELINE_POINTS, so zooming in shows more detail (down to the 5-minute samples)."""
+    import router_history
+    now = int(now or time.time())
+    until = max(min(int(until), now), now - MAX_DAYS * 86400 + 1800)
+    since = max(min(int(since), until - 1800), now - MAX_DAYS * 86400)
+    bucket = next((b for b in TIMELINE_BUCKETS if (until - since) / b <= TIMELINE_POINTS), TIMELINE_BUCKETS[-1])
+    skip = excluded() if exclude is None else set(exclude)
+    info = de.device_info() if info is None else info
+    start = since // bucket * bucket
+    out = []
+    for m, rows in (rates or router_history.rates)(since, until, bucket, now=now).items():
+        if m in skip:
+            continue
+        i = info.get(m) or {}
+        out.append({"mac": m, "name": i.get("name") or m, "ip": i.get("ip"), "online": bool(i.get("online")),
+                    "down": sum(r[1] for r in rows), "up": sum(r[2] for r in rows),
+                    "rows": [[(r[0] - start) // bucket, r[1], r[2], r[3]] for r in rows]})
+    out.sort(key=lambda d: -(d["down"] + d["up"]))
+    return {"start": start, "since": since, "until": until, "bucket": bucket, "now": now,
+            "oldest": now - MAX_DAYS * 86400, "devices": out}
+
+
 def _by_org(dom, limit):
     """{reg: [dn, up]} -> [[company or domain, dn, up, [[domain, bytes], ...]], ...] biggest first, 1 MB+ only."""
     g = {}

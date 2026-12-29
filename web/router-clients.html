@@ -93,6 +93,16 @@
       .then(function () { return BW.totals(86400).then(function (t) { hist.data = t; }, function () { hist.data = {}; }); });
   }
 
+  // last 24 h of traffic, one point per hour, with the times under it
+  function trafficSpark(d, u) {
+    var end = Math.floor(Date.now() / 3600e3) * 3600, start = end - 24 * 3600, vals = new Array(25).fill(null), W = 120;
+    [d, u || []].forEach(function (s) {
+      s.forEach(function (p) { var i = Math.round((p[0] - start) / 3600); if (i >= 0 && i < 25) vals[i] = (vals[i] || 0) + p[1]; });
+    });
+    if (!vals.some(function (v) { return v != null; })) return '';
+    return '<div>' + LC.spark(vals, { color: 'var(--acc)', min: 0, minSpan: 5, w: W }) + LC.sparkAxis(start, end, W, 4) + '</div>';
+  }
+
   function sigColor(v) { return v == null ? 'var(--mut)' : v <= -80 ? 'var(--bad)' : v <= LC.WEAK_DBM ? 'var(--warn)' : v >= -55 ? 'var(--ok)' : 'var(--fg2)'; }
   function traffic(c) {
     var t = (c.down || 0) + (c.up || 0);
@@ -143,7 +153,6 @@
       var tags = (c.ip && c.ip === here ? '<span class="tag acc">this server</span>' : '') +
         (topUp && c === topUp && c.up >= 50 ? '<span class="tag">top uploader</span>' : '') +
         (c.reservedIp ? '<span class="tag">reserved</span>' : '') + (c.blocked ? '<span class="tag warn">blocked</span>' : '');
-      var trafSeries = d ? d.map(function (p, i) { return p[1] + ((u || [])[i] ? u[i][1] : 0); }) : [];
       return '<tr class="' + (c.mac === sel ? 'sel' : '') + (c.online ? '' : ' offline') + '">' +
         '<td><button type="button" class="rowbtn" data-mac="' + esc(c.mac) + '">' + esc(c.label) + '</button>' +
         '<div class="sub">' + esc((c.ip ? LC.shortIp(c.ip) : 'no IP') + ' · ' + (c.net === 'iot' ? 'IoT network' : c.net || '?')) + tags + '</div></td>' +
@@ -151,7 +160,7 @@
         '<td class="hide-sm">' + (c.wired ? 'wired' : c.band ? esc(LC.bandLabel(c.band)) : '–') + '</td>' +
         '<td>' + (c.signal != null || s ? '<div class="sparkcell">' + (s ? LC.spark(s.map(function (p) { return p[1]; }), { color: sigColor(c.signal), min: -90, max: -30 }) : '') +
           '<span style="color:' + sigColor(c.signal) + '">' + (c.signal != null ? c.signal : '–') + '</span></div>' : '<span class="mut">–</span>') + '</td>' +
-        '<td class="hide-sm"><div class="sparkcell">' + (trafSeries.length ? LC.spark(trafSeries, { color: 'var(--acc)', min: 0, minSpan: 5 }) : '') +
+        '<td class="hide-sm"><div class="sparkcell">' + (d ? trafficSpark(d, u) : '') +
           '<span>' + esc(traffic(c)) + '</span></div></td>' +
         '<td class="hide-sm mono" style="white-space:nowrap">' + dataCell((hist.data || {})[c.mac]) + '</td></tr>';
     }).join('') || '<tr><td colspan="6" class="mut">No clients match.</td></tr>';

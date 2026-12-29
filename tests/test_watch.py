@@ -157,6 +157,21 @@ class WatchTest(unittest.TestCase):
             self.assertEqual([d["mac"] for d in r["devices"]], [B])
             self.assertEqual(watch.report(1, mac=A, now=base + 3600, usage=usage, exclude=[A])["devices"], [])
 
+    def test_timeline_bucket_follows_the_span_and_leaves_excluded_out(self):
+        now, seen = 1_800_000_000, []
+
+        def rates(since, until, bucket, now=None):
+            seen.append(bucket)
+            b = since // bucket * bucket
+            return {A: [[b, 10, 5, bucket]], B: [[b + bucket, 100, 0, bucket]]}
+        r = watch.timeline(now - 86400, now + 999, now=now, rates=rates, info={B: {"name": "Tablet"}}, exclude=[A])
+        self.assertEqual([(d["mac"], d["name"], d["rows"]) for d in r["devices"]], [(B, "Tablet", [[1, 100, 0, 300]])])
+        self.assertEqual(r["until"], now)
+        watch.timeline(now - 7 * 86400, now, now=now, rates=rates, info={}, exclude=[])
+        far = watch.timeline(0, now, now=now, rates=rates, info={}, exclude=[])
+        self.assertEqual(seen, [300, 1800, 10800])
+        self.assertEqual(far["since"], now - watch.MAX_DAYS * 86400)
+
     def test_alerts_seed_silently_then_mail_new_hits_once(self):
         st = da.Store(da.WORK, da.DISK)
         add = lambda t, q, mac: st.add(da.compact(rec(t, "10.20.30.40", q), "main"), mac, set(), T0)  # noqa: E731

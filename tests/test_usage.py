@@ -21,6 +21,28 @@ class UsageTest(unittest.TestCase):
             con.executemany("INSERT INTO samples VALUES (?,?,?,?)", rows)
         con.close()
 
+    def test_rates_share_a_sample_among_the_buckets_it_spans(self):
+        mac, t = "02:00:00:00:00:01", 86400 * 100
+        # samples a little late every time: none starts in the second bucket's place, and none may be left empty
+        rows = [(t + s, "client_down", mac, 10) for s in (-20, 290, 601, 900)] + [(t + s, "client_up", mac, 1) for s in (-20, 290, 601, 900)]
+        self.add(rows)
+        r = router_history.rates(t, t + 900, 300, path=self.db, now=t + 5000)[mac]
+        self.assertEqual([x[0] - t for x in r], [0, 300, 600])
+        self.assertEqual([x[1] for x in r], [3000000] * 3)
+        self.assertEqual([x[2] for x in r], [300000] * 3)
+        self.assertEqual([x[3] for x in r], [300] * 3)
+
+    def test_rates_gap_is_not_filled_and_hours_agree(self):
+        mac, t = "02:00:00:00:00:01", 86400 * 100
+        rows = [(t + s, m, mac, v) for s in list(range(0, 3600, 300)) + list(range(7200, 10800, 300))
+                for m, v in (("client_down", 5), ("client_up", 2))]
+        self.add(rows)
+        fine = router_history.rates(t, t + 10800, 300, path=self.db, now=t + 10800)[mac]
+        self.assertFalse([x for x in fine if t + 3900 <= x[0] < t + 7200])       # held 600 s past the last sample, no more
+        hours = router_history.rates(t, t + 10800, 3600, path=self.db, now=t + 10800)[mac]
+        for i in (1, 2, 3):
+            self.assertEqual(sum(x[i] for x in fine), sum(x[i] for x in hours))
+
     def test_rate_held_until_next_sample(self):
         mac = "02:00:00:00:00:01"
         day = 86400 * 100  # a UTC midnight

@@ -144,7 +144,7 @@
       .then(function () { document.body.classList.remove('loading'); });
   }
 
-  function renderAll() { renderTiles(); renderCats(); renderRows(); renderFoot(); }
+  function renderAll() { renderTiles(); renderCats(); renderRows(); renderFoot(); TL.setRange(S.days); }
 
   // ------------------------------------------------------------------ tiles
   function inTile(d, t) {
@@ -201,13 +201,13 @@
   });
 
   // ------------------------------------------------------------------ table
-  function visible() {
+  function visible(all) {   // all: ignore the "nothing flagged" default, for the timeline
     var q = S.q.trim().toLowerCase();
     return S.data.devices.filter(function (d) {
       if (S.cat && !d.cats[S.cat]) return false;
       if (S.tile && !inTile(d, S.tile) && !(S.tile === 'unlabelled' && d.flagIds.unknown)) return false;
       if (q && d.hay.indexOf(q) < 0) return false;
-      if (!S.quiet && !S.cat && !S.tile && !q) {
+      if (!all && !S.quiet && !S.cat && !S.tile && !q) {
         var interesting = d.levels.concern || d.levels.watch || d.levels.people || Object.keys(d.flagIds).some(function (f) { return STRONG_FLAGS[f]; });
         if (!interesting) return false;
       }
@@ -239,21 +239,26 @@
         esc(cat.level === 'hidden' || cat.level === 'info' ? cat.label : names.join(', ') + more) + '</b><span>' + esc(amount(c)) + '</span></span>';
     }).join('') + '</div>';
   }
+  var SPARK_W = 168;
   function sparkHtml(d) {
-    var r = S.data.range, b = r.bucket, n = Math.ceil((r.until - r.since) / b) + 1, start = Math.floor(r.since / b) * b;
+    var r = S.data.range, b = r.bucket, daily = b >= 86400, start = Math.floor(r.since / b) * b;
+    if (daily) { var d0 = new Date(r.since * 1000); d0.setHours(0, 0, 0, 0); start = d0.getTime() / 1000; }   // day buckets start at local midnight
     if (!d.series.length) return '';
-    var vals = new Array(n).fill(0), hi = 0;
+    var n = Math.ceil((r.until - start) / b), end = start + n * b, vals = new Array(n).fill(null), hi = 0;
     d.series.forEach(function (p) {
       var i = Math.round((p[0] - start) / b);
-      if (i >= 0 && i < n) { vals[i] += p[1] + p[2]; if (vals[i] > hi) hi = vals[i]; }
+      if (i >= 0 && i < n) { vals[i] = p; hi = Math.max(hi, p[1] + p[2]); }
     });
     if (!hi) return '';
-    var w = 120, h = 18, bw = w / n;
-    return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true" style="display:block;margin-top:3px">' +
-      vals.map(function (v, i) {
-        var bh = v ? Math.max(1, h * v / hi) : 0;
-        return bh ? '<rect x="' + (i * bw).toFixed(2) + '" y="' + (h - bh).toFixed(2) + '" width="' + Math.max(bw - 0.6, 0.6).toFixed(2) + '" height="' + bh.toFixed(2) + '" fill="var(--dn)"/>' : '';
-      }).join('') + '</svg>';
+    var w = SPARK_W, h = 20, bw = w / n;
+    return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true" style="display:block;margin-top:3px">' +
+      vals.map(function (p, i) {
+        if (!p || !(p[1] + p[2])) return '';
+        var bh = Math.max(1, h * (p[1] + p[2]) / hi), x = (i * bw).toFixed(2), ww = Math.max(bw - 0.6, 0.6).toFixed(2);
+        var t = daily ? new Date(p[0] * 1000).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) : when(p[0], true) + ' – ' + when(p[0] + b);
+        return '<g data-tip="' + esc(esc(t) + '<br>↓ ' + bytes(p[1]) + ' · ↑ ' + bytes(p[2])) + '"><rect x="' + x + '" y="0" width="' + ww + '" height="' + h + '" fill="transparent"/>' +
+          '<rect x="' + x + '" y="' + (h - bh).toFixed(2) + '" width="' + ww + '" height="' + bh.toFixed(2) + '" fill="var(--dn)"/></g>';
+      }).join('') + '</svg>' + LC.sparkAxis(start, end, w, daily ? (n > 8 ? 5 : 8) : 5, daily ? 'mid' : '');
   }
   function rowHtml(d) {
     var sub = [d.type, d.vendor !== d.name ? d.vendor : '', d.owner ? 'owner ' + d.owner : '', d.ip ? LC.shortIp(d.ip) : ''].filter(Boolean).join(' · ');
@@ -275,6 +280,7 @@
     $('rows').innerHTML = rows.length ? rows.map(rowHtml).join('') :
       '<tr><td colspan="4" class="none">No device matches.' + (hidden ? ' ' + hidden + ' hidden by the filters.' : '') + '</td></tr>';
     $('rangenote').textContent = 'Showing ' + rows.length + ' of ' + S.data.devices.length + ' active devices';
+    TL.setFilter(S.cat || S.tile || S.q.trim() ? visible(true).map(function (d) { return d.mac; }) : null);
     if (S.open && rows.some(function (d) { return d.mac === S.open; })) loadDrawer(S.open);
   }
   $('tbl').querySelector('thead').addEventListener('click', function (e) {
@@ -292,6 +298,16 @@
   }
   $('rows').addEventListener('click', toggleRow);
   $('rows').addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr.rw')) { e.preventDefault(); toggleRow(e); } });
+
+  // the timeline's "Details": open the device's row, whatever the table is filtered to
+  function openDevice(mac) {
+    if (!S.data.devices.some(function (d) { return d.mac === mac; })) return;
+    S.open = mac;
+    if (!visible().some(function (d) { return d.mac === mac; })) { S.quiet = true; $('quiet').checked = true; }
+    url(); renderRows();
+    var tr = document.querySelector('tr.rw[data-mac="' + mac + '"]');
+    if (tr) tr.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
 
   // ------------------------------------------------------------------ drawer
   var drawerSeq = 0;
@@ -455,6 +471,7 @@
 
   S.open = (LC.qs('mac') || '').toLowerCase() || null;
   setRange();
+  TL.init($('timeline'), { bytes: bytes, open: openDevice, days: S.days });
   load();
   setInterval(function () { if (!document.hidden && !S.open) load(); }, 5 * 60 * 1000);
 })();

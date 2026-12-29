@@ -193,6 +193,52 @@ def usage(since=7 * 86400, bucket=86400, key=None, path=DB, now=None, tz_offset=
     return {k: [[b, int(r[1]), int(r[2]), r[3]] for b, r in sorted(v.items())] for k, v in acc.items()}
 
 
+def rates(since, until, bucket=300, path=DB, now=None):
+    """Average rates per client per bucket between two times, for the Activity page's timeline.
+    Returns {mac: [[bucket_start, down_bytes, up_bytes, covered_s], ...]} oldest first. Same estimate as usage(), but
+    each sample's interval is shared among the buckets it spans: samples arrive a few seconds off every 5 minutes, so
+    counting them where they start leaves empty 5-minute buckets beside doubled ones."""
+    if not os.path.exists(path):
+        return {}
+    end = min(int(now or time.time()), int(until))
+    bucket = max(300, int(bucket))
+    start = int(since) // bucket * bucket
+    con = _db(path)
+    # reads one gap further on both sides: a sample before the start still holds into it, and the last one in range
+    # needs its successor
+    q = ("SELECT metric, key, ts, value, LEAD(ts) OVER (PARTITION BY metric, key ORDER BY ts) FROM samples "
+         "WHERE metric IN ('client_down', 'client_up') AND ts > ? AND ts < ?")
+    span = (start - USAGE_MAX_GAP, end + USAGE_MAX_GAP)
+    acc = {}
+    if bucket >= 3600:
+        # long ranges: millions of samples, and sharing one across an hour's edge changes nothing visible. Sum in SQL.
+        for metric, k, b, total, cov in con.execute(
+                "SELECT metric, key, ts / ? * ? AS b, SUM(value * dt), SUM(dt) FROM (SELECT metric, key, ts, value, "
+                "MIN(COALESCE(nxt, ts + ?) - ts, ?, ? - ts) AS dt FROM (" + q.replace("ORDER BY ts)", "ORDER BY ts) AS nxt")
+                + ")) WHERE dt > 0 AND ts >= ? GROUP BY metric, key, b",
+                (bucket, bucket, USAGE_MAX_GAP, USAGE_MAX_GAP, end) + span + (start,)):
+            row = acc.setdefault(k, {}).setdefault(b, [b, 0.0, 0.0, 0])
+            row[1 if metric == "client_down" else 2] += total * SPEED_UNIT_BYTES
+            if metric == "client_down":
+                row[3] += cov
+        con.close()
+        return {k: [[b, int(r[1]), int(r[2]), r[3]] for b, r in sorted(v.items())] for k, v in acc.items()}
+    for metric, k, ts, value, nxt in con.execute(q, span):
+        a, z = max(ts, start), min(ts + USAGE_MAX_GAP if nxt is None else min(nxt, ts + USAGE_MAX_GAP), end)
+        while a < z:
+            b = a // bucket * bucket
+            dt = min(z, b + bucket) - a
+            row = acc.setdefault(k, {}).setdefault(b, [b, 0.0, 0.0, 0])
+            if metric == "client_down":
+                row[1] += value * SPEED_UNIT_BYTES * dt
+                row[3] += dt
+            else:
+                row[2] += value * SPEED_UNIT_BYTES * dt
+            a += dt
+    con.close()
+    return {k: [[b, int(r[1]), int(r[2]), r[3]] for b, r in sorted(v.items())] for k, v in acc.items()}
+
+
 def series(metric, key=None, since=86400, points=48, path=DB):
     """Bucket-averaged series, oldest first: {key: [[ts, value], ...]}.
     `key` None returns every key for the metric (used by the clients page's sparklines)."""
